@@ -122,6 +122,8 @@ export const constants = {
     commandKey: 'command',
     /** ServiceOutputs JSON of a `set-outputs` command. */
     outputsKey: 'outputs',
+    /** ServiceCaptureSettings JSON of a `set-capture` command. */
+    captureKey: 'capture',
     /** Optional request id of a `command` request, echoed in its reply. */
     idKey: 'id',
     /** Reply value with the ServiceStatus JSON. */

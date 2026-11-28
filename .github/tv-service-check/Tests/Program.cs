@@ -33,6 +33,7 @@ namespace Service
             StatusTests();
             ServiceStatusTests();
             CommandTests();
+            CaptureSettingsTests();
             CaptureLoopTests();
             WriteSamples("out");
             WriteContractSamples(Path.Combine("out", "contract"));
@@ -495,6 +496,8 @@ namespace Service
             public void Resume() => Call("resume");
             public void Rediscover() => Call("rediscover");
             public void SetOutputs(OutputConfig outputs) { Call("set-outputs"); LastSet = outputs; Outputs = outputs; }
+            public int? LastDelay = -1;   // -1: SetCaptureDelay not called
+            public void SetCaptureDelay(int? delayMs) { Call("set-capture"); LastDelay = delayMs; }
         }
 
         private static (bool ok, JsonElement error) Result(string json)
@@ -540,6 +543,26 @@ namespace Service
             r = Result(ServiceCommands.Execute("set-outputs", OutputsBoth, target));
             Check(!r.ok && r.error.GetString() == "set-outputs failed: No space left on device", "set-outputs that can't be saved → ok false with the reason");
 
+            // set-capture
+            target = new FakeTarget();
+            r = Result(ServiceCommands.Execute("set-capture", null, target, @"{ ""delayMs"": 35 }"));
+            Check(r.ok && target.Calls.Count == 1 && target.LastDelay == 35, "set-capture → ok, the delay handed to the target");
+            r = Result(ServiceCommands.Execute("set-capture", null, target, @"{ ""delayMs"": null }"));
+            Check(r.ok && target.Calls.Count == 2 && target.LastDelay == null, "set-capture with delayMs null → back to the default");
+            target = new FakeTarget();
+            r = Result(ServiceCommands.Execute("set-capture", null, target));
+            Check(!r.ok && r.error.GetString().Contains("needs \"capture\"") && target.Calls.Count == 0, "set-capture without capture → ok false, nothing applied");
+            r = Result(ServiceCommands.Execute("set-capture", null, target, @"{ ""delayMs"": 5 }"));
+            Check(!r.ok && r.error.GetString().StartsWith("invalid capture settings: ") && target.Calls.Count == 0,
+                "set-capture with an invalid delay → ok false with the reason, nothing applied");
+            r = Result(ServiceCommands.Execute("set-capture", OutputsBoth, target));
+            Check(!r.ok && target.LastSet == null, "set-capture doesn't read the outputs value");
+            r = Result(ServiceCommands.Execute("pause", null, target, @"{ ""delayMs"": 35 }"));
+            Check(r.ok && target.LastDelay == -1, "a capture value on another command is ignored");
+            target.Throw = new IOException("No space left on device");
+            r = Result(ServiceCommands.Execute("set-capture", null, target, @"{ ""delayMs"": 35 }"));
+            Check(!r.ok && r.error.GetString() == "set-capture failed: No space left on device", "set-capture that can't be saved → ok false with the reason");
+
             target = new FakeTarget { Throw = new InvalidOperationException("capture is not set up") };
             r = Result(ServiceCommands.Execute("pause", null, target));
             Check(!r.ok && r.error.GetString().Contains("capture is not set up"), "a failing command → ok false with the reason");
@@ -558,6 +581,114 @@ namespace Service
             Check(Result(reply.Result).ok && reply.Id.Length == 64, "a 64-character id is fine");
             reply = ServiceCommands.Handle(new string('x', ServiceCommands.MaxIdLength + 1), "resume", null, target);
             Check(!Result(reply.Result).ok && reply.Id == null && target.Calls.Count == 3, "a longer id → ok false, not echoed, command not run");
+
+            // What protocol/ says is a valid set-capture request, the service runs.
+            var request = JsonDocument.Parse(File.ReadAllText(RepoPath("protocol/fixtures/service/command-request.set-capture.json"))).RootElement;
+            target = new FakeTarget();
+            reply = ServiceCommands.Handle(request.GetProperty("id").GetString(), request.GetProperty("command").GetString(), null, target,
+                request.GetProperty("capture").GetString());
+            Check(Result(reply.Result).ok && reply.Id == "9" && target.LastDelay == 35,
+                "protocol/fixtures/service/command-request.set-capture.json runs and echoes its id");
+        }
+
+        // ---------------------------------------------------------------- Capture settings
+
+        private static void CaptureSettingsTests()
+        {
+            // This TV's default: the model table, otherwise Config.CaptureDelayMs.
+            foreach (var model in new[] { "QE65S90CATXXU", "QN77S90CAEXZA", "GQ55S90CATXZG", "QA83S90CAEXXY" })
+            {
+                int d = CaptureSettings.DefaultFor(model, out bool fromModel);
+                Check(d == 35 && fromModel, $"{model} (S90C) defaults to 35 ms");
+            }
+            foreach (var model in new[] { "QE65S90HAEXXH", "GQ55S95HFTXZG", "QE55S95BATXXU", "QE50QN92DATXXU", "GQ75Q90TGTXZG", "S90C", "", null })
+            {
+                int d = CaptureSettings.DefaultFor(model, out bool fromModel);
+                Check(d == Config.CaptureDelayMs && d == 20 && !fromModel, $"{model ?? "null"} defaults to 20 ms");
+            }
+
+            var s = CaptureSettings.ForModel("QE65S90CATXXU");
+            Check(s.DelayMs == 35 && s.Source == CaptureDelaySource.Model && s.SavedDelayMs == null, "an S90C without a saved delay: 35 ms, source model");
+            var saved = s.WithDelay(25);
+            Check(saved.DelayMs == 25 && saved.Source == CaptureDelaySource.Saved && saved.DefaultDelayMs == 35 && saved.Model == "QE65S90CATXXU",
+                "a saved delay wins, the model default stays known");
+            Check(saved.WithDelay(null).DelayMs == 35 && saved.WithDelay(null).Source == CaptureDelaySource.Model, "delayMs null goes back to the model default");
+            var other = CaptureSettings.ForModel(null);
+            Check(other.DelayMs == 20 && other.Source == CaptureDelaySource.Default && other.Model == null, "unknown model: 20 ms, source default");
+
+            // Parse: the command and the saved file.
+            string error = CaptureSettings.Parse(@"{ ""delayMs"": 20 }", out int? delay);
+            Check(error == null && delay == 20, "delayMs 20 is accepted");
+            error = CaptureSettings.Parse(@"{ ""delayMs"": 100 }", out delay);
+            Check(error == null && delay == 100, "delayMs 100 is accepted");
+            error = CaptureSettings.Parse(@"{ ""delayMs"": null }", out delay);
+            Check(error == null && delay == null, "delayMs null is accepted");
+            var rejected = new (string json, string expect, string what)[]
+            {
+                (@"{ ""delayMs"": 19 }", "delayMs must be null or an integer 20..100", "a delay below 20"),
+                (@"{ ""delayMs"": 101 }", "delayMs must be null or an integer 20..100", "a delay above 100"),
+                (@"{ ""delayMs"": 25.5 }", "delayMs must be null or an integer", "a fractional delay"),
+                (@"{ ""delayMs"": ""35"" }", "delayMs must be null or an integer", "a string delay"),
+                (@"{}", "delayMs is missing", "a missing delay"),
+                (@"{ ""delayMs"": 35, ""points"": 20 }", "unknown key points", "an unknown key"),
+                (@"[35]", "must be a JSON object", "an array"),
+                (@"{ ""delayMs"": ", "not valid JSON", "broken JSON"),
+                (null, "not valid JSON", "no value"),
+            };
+            foreach (var (json, expect, what) in rejected)
+            {
+                error = CaptureSettings.Parse(json, out delay);
+                Check(error != null && error.Contains(expect) && delay == null, $"set-capture rejects {what} (\"{expect}\")");
+            }
+            foreach (var name in new[] { "capture.json", "capture.default.json" })
+            {
+                error = CaptureSettings.Parse(File.ReadAllText(RepoPath($"protocol/fixtures/service/{name}")), out _);
+                Check(error == null, $"protocol/fixtures/service/{name} is accepted ({error ?? "ok"})");
+            }
+
+            // Saved file: Save / Load round trip, a bad file falls back to the default.
+            string dir = TempDir();
+            string path = Path.Combine(dir, "capture.json");
+            var loaded = CaptureSettings.Load("QE65S90CATXXU", path);
+            Check(loaded.DelayMs == 35 && loaded.Source == CaptureDelaySource.Model && loaded.Warnings.Count == 0, "no saved file: the model default, no warning");
+            loaded.WithDelay(45).Save(path);
+            loaded = CaptureSettings.Load("QE65S90CATXXU", path);
+            Check(loaded.DelayMs == 45 && loaded.Source == CaptureDelaySource.Saved && loaded.Warnings.Count == 0, "a saved delay is loaded at the next start");
+            Check(!File.Exists(path + ".tmp"), "saving leaves no temp file");
+            loaded.WithDelay(null).Save(path);
+            Check(File.ReadAllText(path) == "{\"delayMs\":null}", "saving the default writes delayMs null");
+            loaded = CaptureSettings.Load("QE65S90CATXXU", path);
+            Check(loaded.DelayMs == 35 && loaded.Source == CaptureDelaySource.Model, "a saved null loads as the model default");
+            File.WriteAllText(path, @"{ ""delayMs"": 5 }");
+            loaded = CaptureSettings.Load(null, path);
+            Check(loaded.DelayMs == 20 && loaded.Source == CaptureDelaySource.Default && loaded.Warnings.Count == 1
+                  && loaded.Warnings[0].Contains("invalid") && loaded.Warnings[0].Contains("20 ms"), "an invalid saved file is ignored with a warning");
+            Directory.Delete(dir, true);
+
+            // Status section, and its warnings after the output ones.
+            var j = JsonDocument.Parse(StatusJson.Build(saved.WriteJson)).RootElement;
+            var keys = new List<string>();
+            foreach (var p in j.EnumerateObject()) keys.Add(p.Name);
+            Check(string.Join(",", keys) == "delayMs,source,defaultDelayMs,model", "captureSettings keys in order");
+            Check(j.GetProperty("delayMs").GetInt32() == 25 && j.GetProperty("source").GetString() == "saved"
+                  && j.GetProperty("defaultDelayMs").GetInt32() == 35 && j.GetProperty("model").GetString() == "QE65S90CATXXU", "captureSettings values");
+            Check(JsonDocument.Parse(StatusJson.Build(other.WriteJson)).RootElement.GetProperty("model").ValueKind == JsonValueKind.Null, "unknown model is null");
+
+            var bad = CaptureSettings.Load(null, RepoPath("protocol/fixtures/service/status.json"));
+            var status = JsonDocument.Parse(StatusJson.Build(w => StatusJson.WriteService(w, "1.4.0", new CaptureStatus(), null, null,
+                OutputConfig.Parse(@"{ ""hyperhdr"": { ""host"": 5 } }"), bad))).RootElement;
+            keys.Clear();
+            foreach (var p in status.EnumerateObject()) keys.Add(p.Name);
+            Check(string.Join(",", keys) == "version,capture,captureSettings,esp32,hyperhdr,outputs,configWarnings", "status sections with captureSettings after capture");
+            var warnings = status.GetProperty("configWarnings");
+            Check(warnings.GetArrayLength() == 2 && warnings[0].GetString() == "hyperhdr.host must be a string" && warnings[1].GetString().Contains("capture settings"),
+                "capture settings warnings follow the output ones");
+
+            // A running capture switches to a new delay with its next frame.
+            var cs = new CaptureStatus();
+            cs.Hardware(0, 2, 16, 16, 3840, 2160, 20, 20);
+            cs.Delay(35);
+            Check(JsonDocument.Parse(StatusJson.Build(cs.WriteJson)).RootElement.GetProperty("hw").GetProperty("delayMs").GetInt32() == 35, "hw.delayMs follows a new delay");
         }
 
         // ---------------------------------------------------------------- Capture loop
@@ -708,6 +839,13 @@ namespace Service
             // ---- status
             Write("status.waiting.json", ServiceText("1.2.0", new CaptureStatus(), esp32.WriteStatus, null, package));
             Write("status.version-null.json", ServiceText(null, new CaptureStatus(), esp32.WriteStatus, null, package));
+            foreach (var (name, settings) in new[] {
+                ("status.capture-default.json", CaptureSettings.ForModel(null)),
+                ("status.capture-model.json", CaptureSettings.ForModel("QE65S90CATXXU")),
+                ("status.capture-saved.json", CaptureSettings.ForModel("QE50QN92DATXXU").WithDelay(30)),
+                ("status.capture-bad-saved.json", CaptureSettings.Load("QE50QN92DATXXU", RepoPath("protocol/fixtures/service/status.json"))),
+            })
+                Write(name, StatusJson.Build(w => StatusJson.WriteService(w, "1.4.0", new CaptureStatus(), esp32.WriteStatus, null, package, settings)));
 
             var running = new CaptureStatus();
             running.Starting();
@@ -756,11 +894,14 @@ namespace Service
             Write("command-result.missing.json", ServiceCommands.Execute(null, null, target));
             Write("command-result.no-outputs.json", ServiceCommands.Execute("set-outputs", null, target));
             Write("command-result.invalid-outputs.json", ServiceCommands.Execute("set-outputs", "{\"esp32\":{\"enabled\":\"yes\"}}", target));
+            Write("command-result.set-capture.json", ServiceCommands.Execute("set-capture", null, target, "{\"delayMs\":35}"));
+            Write("command-result.invalid-capture.json", ServiceCommands.Execute("set-capture", null, target, "{\"delayMs\":5}"));
             Write("command-result.failed.json", ServiceCommands.Execute("pause", null, new FakeTarget { Throw = new InvalidOperationException("capture is not set up") }));
 
             Write("command-reply.json", ReplyBundle(ServiceCommands.Handle(null, "resume", null, target)));
             Write("command-reply.with-id.json", ReplyBundle(ServiceCommands.Handle("ui-1730459000123-4", "resume", null, target)));
             Write("command-reply.set-outputs-with-id.json", ReplyBundle(ServiceCommands.Handle("7", "set-outputs", OutputsBoth, target)));
+            Write("command-reply.set-capture-with-id.json", ReplyBundle(ServiceCommands.Handle("9", "set-capture", null, target, "{\"delayMs\":null}")));
             Write("command-reply.error-with-id.json", ReplyBundle(ServiceCommands.Handle("8", "set-outputs", "[]", target)));
             Write("command-reply.id-too-long.json", ReplyBundle(ServiceCommands.Handle(new string('x', ServiceCommands.MaxIdLength + 1), "resume", null, target)));
 

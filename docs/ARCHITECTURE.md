@@ -115,7 +115,10 @@ send complete frame via UDP
 ```
 
 The hardware delay is 20 ms minimum; below that, results are garbage (confirmed by
-diagnostics). Frame time ≈ `delay × ceil(totalPoints / slotsPerCycle)`.
+diagnostics). Frame time ≈ `delay × ceil(totalPoints / slotsPerCycle)`. The delay is 20 ms by
+default, longer for the models in `Config.ModelCaptureDelays` (S90C: 35 ms), and can be changed
+per TV on [Diagnostics](#diagnostics) ([`set-capture`](#commands)); capture reads it before
+every frame, so a new one applies without re-initialising.
 
 **Sample points layout** — clockwise ring, inset `EdgeInsetTopBottomPx` from the top and bottom edges and `EdgeInsetSidePx` from the left and right ones:
 
@@ -127,7 +130,7 @@ left:   vCount points  (bottom → top)
 ```
 
 Defaults: `hCount = 4`, `vCount = 3` → 14 points → 7 batches × 20 ms ≈ 140 ms/frame
-(~7 fps). Raw values are 10-bit and are shifted to 8-bit before sending.
+(~7 fps; ~4 fps at 35 ms). Raw values are 10-bit and are shifted to 8-bit before sending.
 
 **Tested hardware** (Samsung 4K TV, Tizen 9.0, SDP platform):
 
@@ -346,17 +349,18 @@ Once per second while the page is visible (`visibilitychange` pauses it) the lau
 `{request: "status"}` to the service's local message port `ambilight.status` (Tizen
 MessagePort — IPC between the two apps on the TV, not a network connection), with its own
 port `ambilight.ui` as the reply port. The service answers `{status: "<JSON>"}`. Commands go
-the same way: `{request: "command", command: "pause" | "resume" | "rediscover" | "set-outputs",
-id?}` → `{result: "{ok, error}", id?}` ([Commands](#commands)).
+the same way: `{request: "command", command: "pause" | "resume" | "rediscover" | "set-outputs"
+| "set-capture", id?}` → `{result: "{ok, error}", id?}` ([Commands](#commands)).
 
 | Section | Fields | Shown as |
 |---|---|---|
 | `version` | Package version (`tizen-manifest.xml` / `config.xml`, synced from `package.json`), read at run time with `app_get_version`; `null` if it can't be read | — |
 | `capture` | `state` (`waiting` / `starting` / `running` / `paused` / `failed`), `failure` (`library` / `symbols` / `hardware`; `null` with `failed` = unexpected exception), `error`, `failedAttempts`, `retryInMs`, `hw` (HwCondition), `frames`, `frameMs`, `lastFrameAgoMs`, `reads`, `badReads`, `lastBadRet`, `h`, `v`, `rgb` (hex, `EdgeFrame` order) | *Screen capture* line, problem banner, live preview |
+| `captureSettings` | `delayMs` in effect, `source` (`default` / `model` = this model's default from `Config.ModelCaptureDelays` / `saved` = set with `set-capture`), `defaultDelayMs` (this TV's default), `model` (system info `model_name`, `null` if unknown). Missing from services older than 1.4.0 (one can still run right after an update) | [Diagnostics](#diagnostics) *Capture timing* |
 | `esp32` | `enabled`, `hosts` (discovered; also `tools/server.py`), `framesSent`, `sendErrors`, `lastError` | One line per controller. *Streaming* when its `/metrics` `last_frame_ms` < 2 s; without it, *Sending* when `framesSent` grows (handed to the network, not confirmed) |
 | `hyperhdr` | `enabled`, `endpoint`, `connected`, `replies`, `lastError` | *HyperHDR* line |
 | `outputs` | The output settings in effect, as `set-outputs` takes them: `esp32.enabled`, `hyperhdr.enabled` / `host` / `port` / `priority`, and `source` (`package` = `res/ambilight.json`, `saved` = set with `set-outputs`). An invalid HyperHDR section of `res/ambilight.json` shows as `enabled: false` | [Outputs](#outputs-1) switches and fields; `source: "package"` shows the [setup wizard](#setup-wizard) |
-| `configWarnings` | Problems in `res/ambilight.json`, or saved outputs that couldn't be used; empty after a successful `set-outputs` | Problem banner |
+| `configWarnings` | Problems in `res/ambilight.json`, or saved outputs or capture settings that couldn't be used | Problem banner |
 
 `library` / `symbols` failures mean the TV doesn't expose the capture API; `hardware`
 means `get_rgb_measure_condition` reported an unusable state (retried). A `running` capture
@@ -373,6 +377,7 @@ The *Diagnostics* section shows the same status in full, for a TV compatibility 
 | Section | Content |
 |---|---|
 | This TV | Verdict (same reading as Home's banner: *This TV is supported*, *does not expose the capture API* for a `library` / `symbols` failure, *hardware is not ready* for `hardware`, stalled / failing reads), model (`tizen.systeminfo` `model_name`), app and service versions, the capture library and whether it loaded, `hw` (`ret`, screen, slots, block size, delay in use and the one the hardware asks for), frame time and fps, failed reads per frame with `lastBadRet`; while `failed`, the attempts, the retry time and `error` |
+| Capture timing | `captureSettings`: OK, then ◀ ▶ step the delay through 20–100 ms (and this TV's default), with the frame rate it gives (`delay × ceil(reads / slots)`); sent as `set-capture` 400 ms after the last press. Landing on the default sends `delayMs: null`, so the TV follows its default again. Without `captureSettings` (an older service still running) it says to restart the TV |
 | Output settings | `outputs.source` and `configWarnings` |
 | Live preview | `capture.rgb` as inner bands and what the first controller's LEDs show as dots, the fps; OK opens the *Test pattern* (closing it comes back here) |
 | Outputs | Per controller: its status line (as on Home), firmware and Wi-Fi from `/status`, uptime, heap (free, lowest, total), `frames_rx` and the last frame's age from `/metrics`; the service's `framesSent` / `sendErrors` / `lastError`; HyperHDR: connection, `replies`, `lastError` |
@@ -387,7 +392,8 @@ There is no event log on this screen: the service keeps none, it only POSTs its 
 `tools/server.py` ([Event log](#event-log)).
 
 Remote: ▲ ▼ move between the sections (left column, then right) and scroll a section that
-is taller than the screen; ◀ goes to the rail.
+is taller than the screen; ◀ goes to the rail. On *Capture timing* OK starts changing the
+delay (◀ ▶); OK or Back ends, ▲ ▼ end and move on.
 
 ### Commands
 
@@ -401,6 +407,7 @@ id?}`, answered to the reply port with `{result: "<JSON>", id?}`, where the JSON
 | `resume` | Re-initialises capture right away, like AppControl `command=start` does for capture (also skips a pending retry delay) |
 | `rediscover` | Probes for ESP32s / `tools/server.py` now instead of at the next scheduled attempt |
 | `set-outputs` | Takes `outputs`: a JSON string `{"esp32": {"enabled"}, "hyperhdr": {"enabled", "host", "port", "priority"?}}` ([schema](../protocol/schemas/service/outputs.schema.json)). Saves it, then starts / stops the outputs to match — no restart ([Outputs](#outputs)). Same ranges and defaults as `res/ambilight.json` (port 1–65535, priority 50–250, default 150; a host is required while HyperHDR is enabled), but strict: an unknown key, a missing one (only `priority` may be left out) or any invalid value rejects the whole command and changes nothing. The HyperHDR image size isn't part of it and stays as it was |
+| `set-capture` | Takes `capture`: a JSON string `{"delayMs": 20–100 \| null}` ([schema](../protocol/schemas/service/capture.schema.json)); `null` = this TV's default. Saves it, then the running capture uses it from its next frame (a pause stays a pause). Strict like `set-outputs` |
 
 A missing, unknown (names are case-sensitive) or failing command answers `ok: false` with the
 reason in `error`. A pause is not saved: the service starts capturing again when it restarts
@@ -426,6 +433,11 @@ ignored. A saved file that can't be read or isn't valid is ignored: the service 
 `res/ambilight.json` and reports it as the first `configWarnings` entry / `ConfigWarning`
 event. The file goes away with the app's data (reinstalling after an uninstall, or clearing
 the app's data).
+
+**Saved capture settings.** `set-capture` writes `capture.json` (`{"delayMs": n | null}`) to
+the same directory, the same way. At start the service reads the TV model (system info
+`model_name`) for its default and takes the saved delay over it; a saved file that can't be
+used is ignored with a `configWarnings` entry, and the default applies.
 
 ---
 
@@ -604,7 +616,9 @@ The firmware uses the `min_spiffs.csv` partition table: two 1.875 MB OTA app slo
 | `TargetCaptureH` | 3 | Sample points per vertical edge |
 | `EdgeInsetTopBottomPx` | 330 | Distance of the top and bottom sample points from the edge, in HW pixels (3840 × 2160 on 4K): below the ~277 px black bars of 2.39:1 films |
 | `EdgeInsetSidePx` | 250 | Distance of the left and right sample points from the edge |
-| `CaptureDelayMs` | 20 | Delay between `set_position` and `get_pixel`; `-1` uses the HW-reported value |
+| `CaptureDelayMs` | 20 | Default delay between `set_position` and `get_pixel` |
+| `ModelCaptureDelays` | S90C: 35 | Longer defaults by a regex on the model code (the first match wins). S90C: at 20 ms single points jump on a still picture (#33) |
+| `SavedCaptureFile` | `capture.json` | Capture delay saved by `set-capture`, in the app's data directory; replaces this TV's default |
 
 ### TV output settings (`tv/service/res/ambilight.json`)
 

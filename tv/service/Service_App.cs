@@ -20,6 +20,8 @@ namespace Service
         private volatile Esp32Output _esp32;
         private volatile HyperHdrOutput _hyperHdr;
         private OutputConfig _config;   // in effect; main thread only
+        // Swapped by set-capture (main thread), read by the capture thread before every frame.
+        private volatile CaptureSettings _captureSettings;
         private CaptureLoop _capture;
         private readonly CaptureStatus _captureStatus = new CaptureStatus();
         private StatusPort _statusPort;
@@ -110,6 +112,8 @@ namespace Service
             // The launcher's saved outputs (set-outputs) if there are valid ones, otherwise
             // res/ambilight.json from the package.
             var config = OutputConfig.LoadEffective(Path.Combine(DirectoryInfo.Resource, Config.OutputConfigFile), SavedOutputsPath);
+            // The delay saved with set-capture, otherwise this TV model's default.
+            _captureSettings = CaptureSettings.Load(ReadModel(), SavedCapturePath);
 
             // Discovery always runs, whatever the outputs: it finds ESP32s to stream to and
             // tools/server.py instances to send the event log to. It never blocks capture.
@@ -124,6 +128,7 @@ namespace Service
             // Queued until a log host is known (see SendLog), so these aren't lost.
             SendLog("Runtime", Invariant($"version={_version ?? "unknown"} dotnet={Environment.Version} serverGc={GCSettings.IsServerGC} gcLatency={_initialGcLatency}->{GCSettings.LatencyMode} culture={CultureInfo.CurrentCulture.Name} heap={GC.GetTotalMemory(false)}"));
             ApplyOutputs(config);
+            LogCaptureSettings(_captureSettings);
 
             // The launcher's status panel asks here whether capture and the outputs work, and
             // sends its commands (pause / resume / rediscover / set-outputs).
@@ -132,7 +137,7 @@ namespace Service
             // First run after 2 s. Right after the TV boots the video processor often isn't ready
             // yet, so failures are retried quickly at first (1, 2, 3, 5, 10 s), then every 30 s.
             _capture = new CaptureLoop(
-                token => Capture.Run(OnFrame, (evt, data) => SendLog(evt, data), _captureStatus, token),
+                token => Capture.Run(OnFrame, (evt, data) => SendLog(evt, data), _captureStatus, () => _captureSettings.DelayMs, token),
                 _captureStatus, (e, d) => SendLog(e, d), 2000, new[] { 1_000, 2_000, 3_000, 5_000, 10_000, 30_000 });
             _capture.Start();
         }
@@ -151,6 +156,20 @@ namespace Service
             return null;
         }
 
+        // The TV model code (e.g. QE65S90CATXXU), for the model's capture defaults; null if the
+        // system info has none.
+        private string ReadModel()
+        {
+            try
+            {
+                if (Tizen.System.Information.TryGetValue("http://tizen.org/system/model_name", out string model) && !string.IsNullOrEmpty(model))
+                    return model;
+                SendLog("ModelUnknown", "system info has no model_name");
+            }
+            catch (Exception ex) { SendLog("ModelUnknown", ex.Message); }
+            return null;
+        }
+
         // Reply for the launcher's status panel (StatusPort). Runs on the main thread.
         private string BuildStatusJson()
         {
@@ -159,7 +178,7 @@ namespace Service
             return StatusJson.Build(w => StatusJson.WriteService(w, _version, _captureStatus,
                 esp32 != null ? (Action<Utf8JsonWriter>)esp32.WriteStatus : null,
                 hyperHdr != null ? (Action<Utf8JsonWriter>)hyperHdr.WriteStatus : null,
-                _config));
+                _config, _captureSettings));
         }
 
         // Called on the capture thread for every frame; must not block. The outputs can be
@@ -231,6 +250,30 @@ namespace Service
         {
             outputs.Save(SavedOutputsPath);
             ApplyOutputs(outputs);
+        }
+
+        #endregion
+
+        #region Capture settings
+
+        // Where set-capture saves the delay; read at the next start (CaptureSettings.Load).
+        private string SavedCapturePath => Path.Combine(DirectoryInfo.Data, Config.SavedCaptureFile);
+
+        private void LogCaptureSettings(CaptureSettings s)
+        {
+            SendLog("CaptureSettings", Invariant($"model={s.Model ?? "unknown"} delay={s.DelayMs}ms source={s.Source.ToString().ToLowerInvariant()} default={s.DefaultDelayMs}ms"));
+            foreach (var warning in s.Warnings) SendLog("ConfigWarning", warning);
+        }
+
+        // set-capture: saved first, so ok:true means both applied and kept for the next start;
+        // if saving fails, nothing changes. The capture thread picks the delay up with its next
+        // frame; a pause stays a pause.
+        void ICommandTarget.SetCaptureDelay(int? delayMs)
+        {
+            var next = _captureSettings.WithDelay(delayMs);
+            next.Save(SavedCapturePath);
+            _captureSettings = next;
+            LogCaptureSettings(next);
         }
 
         #endregion

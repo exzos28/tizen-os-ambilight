@@ -5,7 +5,8 @@
   "description": "Command the UI sends to the service's local message port `ambilight.status`, with `ambilight.ui` as the reply port. A bundle of string key/values. The service replies with ServiceCommandReply.",
   "oneOf": [
     { "$ref": "#/$defs/ServiceSimpleCommandRequest" },
-    { "$ref": "#/$defs/ServiceSetOutputsRequest" }
+    { "$ref": "#/$defs/ServiceSetOutputsRequest" },
+    { "$ref": "#/$defs/ServiceSetCaptureRequest" }
   ],
   "$defs": {
     "ServiceCommand": {
@@ -39,6 +40,24 @@
           "contentMediaType": "application/json",
           "contentSchema": { "$ref": "outputs.schema.json" },
           "description": "ServiceOutputs as a JSON string."
+        },
+        "id": { "$ref": "#/$defs/commandId" }
+      }
+    },
+    "ServiceSetCaptureRequest": {
+      "title": "ServiceSetCaptureRequest",
+      "description": "`set-capture`: set the capture delay, live, and save it for the next start.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["request", "command", "capture"],
+      "properties": {
+        "request": { "const": "command" },
+        "command": { "const": "set-capture" },
+        "capture": {
+          "type": "string",
+          "contentMediaType": "application/json",
+          "contentSchema": { "$ref": "capture.schema.json" },
+          "description": "ServiceCaptureSettings as a JSON string."
         },
         "id": { "$ref": "#/$defs/commandId" }
       }

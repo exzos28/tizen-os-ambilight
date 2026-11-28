@@ -1,5 +1,5 @@
 // Diagnostics: whether this TV supports hardware capture and what its video processor reports,
-// a live preview of the captured colors with the test patterns, what the outputs (controllers,
+// the capture delay (set-capture: OK, then ◀ ▶), a live preview of the captured colors with the test patterns, what the outputs (controllers,
 // HyperHDR) report, the settings warnings, and a QR code that opens a pre-filled TV
 // compatibility report on GitHub. ▲▼ move between the sections and
 // scroll a section that is taller than the screen; ◀ goes to the rail.
@@ -8,7 +8,7 @@
 // Event log), the TV keeps none.
 
 import { Button, Card, CheckIcon, ErrorIcon, KeyHint, LivePreview, PulseIcon, StatusLine, StatusList, WarnIcon, type Tone } from '@ambilight/ui';
-import type { CaptureStatus, HwCondition, ServiceStatus } from '@ambilight/protocol';
+import type { CaptureSettingsStatus, CaptureStatus, HwCondition, ServiceStatus } from '@ambilight/protocol';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { Controller } from '../controllers';
@@ -24,6 +24,13 @@ const REPO = 'https://github.com/exzos28/tizen-os-ambilight';
 const LIBRARY = 'libvideoenhance.so';
 /** ▲▼ inside a section taller than the visible area. */
 const SCROLL_STEP = 240;
+/**
+ * Capture delays ◀ ▶ step through (capture.schema.json range), plus this TV's default. Landing on
+ * the default sends delayMs null: the TV follows its default again.
+ */
+const DELAYS = [20, 25, 30, 35, 40, 45, 50, 60, 80, 100];
+/** set-capture is sent once the delay stops changing for this long. */
+const SEND_AFTER_MS = 400;
 
 interface Verdict { tone: Tone; title: string; text: string }
 
@@ -117,9 +124,9 @@ function since(ms: number): string {
 
 // ---------------------------------------------------------------- view
 
-export type Section = 'tv' | 'settings' | 'preview' | 'outputs' | 'report';
+export type Section = 'tv' | 'timing' | 'settings' | 'preview' | 'outputs' | 'report';
 /** ▲▼ order: the left column top to bottom, then the right one. */
-const SECTIONS: Section[] = ['tv', 'settings', 'preview', 'outputs', 'report'];
+const SECTIONS: Section[] = ['tv', 'timing', 'settings', 'preview', 'outputs', 'report'];
 
 interface Props extends ScreenProps {
   /** Focus this section on mount (back from the test pattern). */
@@ -140,8 +147,49 @@ export function Diagnostics(p: Props) {
   const hist = useRef<{ cur: ServiceStatus | null; prev: ServiceStatus | null }>({ cur: null, prev: null });
   if (hist.current.cur !== status) hist.current = { cur: status, prev: hist.current.cur };
 
+  // ---------------------------------------------------------------- capture delay
+  const cs = status?.captureSettings;
+  /** The saved delay (null: the default), as the service reports it; undefined while unknown. */
+  const savedDelay = cs ? (cs.source === 'saved' ? cs.delayMs : null) : undefined;
+  /** The delay chosen with ◀ ▶ until the status shows it; undefined: none. */
+  const [draft, setDraft] = useState<number | null | undefined>(undefined);
+  const [delayError, setDelayError] = useState<string | null>(null);
+  const sendTimer = useRef(0);
+  const sending = useRef(false);
+  useEffect(() => () => clearTimeout(sendTimer.current), []);
+  useEffect(() => {
+    if (draft !== undefined && !sending.current && !sendTimer.current && draft === savedDelay) setDraft(undefined);
+  }, [draft, savedDelay]);
+  const chosen = draft !== undefined ? draft : savedDelay;
+
+  const chooseDelay = (dir: 1 | -1) => {
+    if (chosen === undefined || !cs) return;
+    const steps = [...new Set([...DELAYS, cs.defaultDelayMs])].sort((a, b) => a - b);
+    const ms = chosen ?? cs.defaultDelayMs;
+    const i = Math.max(0, Math.min(steps.length - 1, steps.indexOf(ms) + dir));
+    const next = steps[i] === cs.defaultDelayMs ? null : steps[i];
+    if (next === chosen) return;
+    setDraft(next);
+    setDelayError(null);
+    clearTimeout(sendTimer.current);
+    sendTimer.current = window.setTimeout(() => {
+      sendTimer.current = 0;
+      sending.current = true;
+      backend.service.setCapture({ delayMs: next }).then((r) => {
+        sending.current = false;
+        if (!r.ok) {
+          setDelayError(r.error ?? 'The service refused the delay');
+          setDraft(undefined);
+        }
+      });
+    }, SEND_AFTER_MS);
+  };
+
   // ---------------------------------------------------------------- remote
   const [focus, setFocus] = useState<Section>(p.initialSection ?? 'tv');
+  /** OK on the capture delay starts changing it (◀ ▶); OK or Back ends, ▲ ▼ end and move on. */
+  const [editing, setEditing] = useState(false);
+  useEffect(() => { setEditing(false); }, [focus, p.active]);
   const body = useRef<HTMLDivElement>(null);
   const el = (s: Section) => body.current?.querySelector<HTMLElement>(`[data-section="${s}"]`) ?? null;
 
@@ -154,8 +202,18 @@ export function Diagnostics(p: Props) {
   }, [focus]);
 
   p.bindKeys((key) => {
+    if (editing) {
+      if (key === 'left' || key === 'right') { chooseDelay(key === 'left' ? -1 : 1); return true; }
+      setEditing(false);
+      if (key === 'ok' || key === 'back') return true;
+      // ▲ ▼ end editing and move on
+    }
     if (key === 'left') return 'rail';
-    if (key === 'ok') { if (focus === 'preview') p.onTestPattern(); return true; }
+    if (key === 'ok') {
+      if (focus === 'preview') p.onTestPattern();
+      else if (focus === 'timing' && cs) setEditing(true);
+      return true;
+    }
     if (key !== 'up' && key !== 'down') return key === 'back' ? false : true;
     const b = body.current, e = el(focus);
     // A section taller than the visible area scrolls first.
@@ -218,6 +276,12 @@ export function Diagnostics(p: Props) {
             </Card>
           </div>
 
+          <div data-section="timing">
+            <Card title="Capture timing" focused={f('timing')} adjusting={f('timing') && editing}>
+              <Timing settings={cs} status={status} chosen={chosen} editing={f('timing') && editing} error={delayError} />
+            </Card>
+          </div>
+
           <div data-section="settings">
             <Card title="Output settings" focused={f('settings')}
               aside={status && <span class="diag-muted">{status.outputs.source === 'saved' ? 'Saved on the TV' : 'res/ambilight.json'}</span>}>
@@ -266,11 +330,58 @@ export function Diagnostics(p: Props) {
       <Footer>
         <KeyHint k="▲▼">Sections, scroll</KeyHint>
         {focus === 'preview' && <KeyHint k="OK">Test pattern</KeyHint>}
-        <KeyHint k="◀">Menu</KeyHint>
-        <KeyHint k="↩">Menu</KeyHint>
+        {focus === 'timing' && cs && (editing
+          ? <><KeyHint k="◀▶">Delay</KeyHint><KeyHint k="OK">Done</KeyHint></>
+          : <KeyHint k="OK">Change the delay</KeyHint>)}
+        {!editing && <KeyHint k="◀">Menu</KeyHint>}
+        {!editing && <KeyHint k="↩">Menu</KeyHint>}
         <span class="footer-note">Updates every second · the event log is in tools/server.py</span>
       </Footer>
     </main>
+  );
+}
+
+/** "Default · 35 ms" or "35 ms". */
+const delayName = (d: number | null, settings: CaptureSettingsStatus) =>
+  d === null ? `Default · ${settings.defaultDelayMs} ms` : `${d} ms`;
+
+/**
+ * The frame rate a delay gives: delay × batches per frame (points / slots), from the hardware
+ * and the last frame; null while either is unknown.
+ */
+function fpsAt(delayMs: number, c: CaptureStatus | undefined): string | null {
+  if (!c?.hw || !c.reads || c.hw.blocks < 1) return null;
+  return (1000 / (delayMs * Math.ceil(c.reads / c.hw.blocks))).toFixed(1);
+}
+
+function Timing({ settings, status, chosen, editing, error }: {
+  settings: CaptureSettingsStatus | undefined;
+  status: ServiceStatus | null;
+  chosen: number | null | undefined;
+  editing: boolean;
+  error: string | null;
+}) {
+  if (!status) return <p class="diag-muted">—</p>;
+  if (!settings || chosen === undefined) {
+    return <p class="diag-note">The running service is older than this app and can’t change the delay. Restart the TV to update it.</p>;
+  }
+  const ms = chosen ?? settings.defaultDelayMs;
+  const rate = fpsAt(ms, status.capture);
+  return (
+    <div class="diag-timing">
+      <p class="diag-note">How long the video processor measures each spot. Raise it if single LEDs jump or pulse on a still picture; a longer delay lowers the frame rate.</p>
+      <div class={`diag-timing-value${editing ? ' editing' : ''}`} data-testid="capture-delay">
+        <span class={`diag-arrow${editing ? ' on' : ''}`} aria-hidden="true">◀</span>
+        <span class="ui-num">{delayName(chosen, settings)}</span>
+        <span class={`diag-arrow${editing ? ' on' : ''}`} aria-hidden="true">▶</span>
+        {rate && <span class="diag-muted ui-num">≈ {rate} fps</span>}
+      </div>
+      <Facts rows={[
+        ['In use', `${settings.delayMs} ms · ${settings.source === 'saved' ? 'saved on the TV' : settings.source === 'model' ? 'default for this model' : 'default'}`],
+        ['This TV’s default', `${settings.defaultDelayMs} ms${settings.model ? ` · ${settings.model}` : ''}`],
+        ...(error ? [['Error', <span class="diag-bad diag-wrap">{error}</span>] as Fact] : []),
+      ]} />
+    </div>
   );
 }
 

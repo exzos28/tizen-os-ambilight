@@ -12,6 +12,7 @@ namespace Service
     //       → { "status": "<JSON>" }   (format: StatusJson.WriteService, CaptureStatus.WriteJson)
     //   { "request": "command", "command": "pause" | "resume" | "rediscover", "id"?: "<id>" }
     //   { "request": "command", "command": "set-outputs", "outputs": "<JSON>", "id"?: "<id>" }
+    //   { "request": "command", "command": "set-capture", "capture": "<JSON>", "id"?: "<id>" }
     //       → { "result": "{\"ok\": bool, \"error\": string|null}", "id"?: "<id>" }   (ServiceCommands)
     //
     // Other requests get no reply. Not a trusted port: nothing here is secret or harmful, and
@@ -64,7 +65,7 @@ namespace Service
                 }
                 else if (request == "command")
                 {
-                    var (result, id) = ServiceCommands.Handle(Item(e.Message, "id"), Item(e.Message, "command"), Item(e.Message, "outputs"), _commands);
+                    var (result, id) = ServiceCommands.Handle(Item(e.Message, "id"), Item(e.Message, "command"), Item(e.Message, "outputs"), _commands, Item(e.Message, "capture"));
                     reply.AddItem("result", result);
                     if (id != null) reply.AddItem("id", id);
                 }

@@ -118,12 +118,13 @@ await esp.saveMode({ led_mode: LedMode.dynamic })
   differs from the revision the config in hand was read at (`null`: none known → true).
   Revisions are compared for equality only. Firmware without `config_rev` → false.
 - `buildStatusRequest()` / `buildCommandRequest(command, { id? })` /
-  `buildSetOutputsRequest(outputs, { id? })` build the `[{key, value}]` array for
+  `buildSetOutputsRequest(outputs, { id? })` / `buildSetCaptureRequest(capture, { id? })` build the `[{key, value}]` array for
   `tizen.messageport`. `id` (up to `MAX_COMMAND_ID_LENGTH` = 64 characters) is echoed by the
   service in the reply, so a late reply can be matched to its request instead of being taken
   for the answer to the next one; without it the reply has none (older UIs and services).
   `buildSetOutputsRequest` sends only the `ServiceOutputs` keys; the service validates the
-  values and answers `ok: false` with the reason if one is invalid.
+  values and answers `ok: false` with the reason if one is invalid. `buildSetCaptureRequest`
+  throws `TypeError` for a `delayMs` outside `CAPTURE_DELAY_MS` (20–100) that isn't `null`.
 - `responsePresets` / `presetOf(config)` — the response presets both UIs offer (*Movies*,
   *Everyday* = the defaults, *Music*, *Games*: `smoothing_ms` and `saturation`, sent in one
   `saveLeds`) and which one a config matches (`presetTolerance`), or `'custom'` (also for

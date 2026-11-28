@@ -9,13 +9,14 @@
   "properties": {
     "version": { "type": ["string", "null"], "description": "TV package version (the project version, e.g. `1.1.0`); null if the service could not read it (app_get_version)." },
     "capture": { "$ref": "#/$defs/CaptureStatus" },
+    "captureSettings": { "$ref": "#/$defs/CaptureSettingsStatus" },
     "esp32": { "$ref": "#/$defs/Esp32OutputStatus" },
     "hyperhdr": { "$ref": "#/$defs/HyperHdrOutputStatus" },
     "outputs": { "$ref": "#/$defs/OutputsStatus" },
     "configWarnings": {
       "type": "array",
       "items": { "type": "string" },
-      "description": "Problems found in the output settings in effect: res/ambilight.json (the affected outputs are disabled), or saved settings that could not be used. Empty after a successful `set-outputs`."
+      "description": "Problems found in the settings in effect: res/ambilight.json (the affected outputs are disabled), or saved output or capture settings that could not be used (their defaults apply)."
     }
   },
   "$defs": {
@@ -47,6 +48,24 @@
         "host": { "$ref": "outputs.schema.json#/$defs/hyperhdrHost" },
         "port": { "$ref": "outputs.schema.json#/$defs/hyperhdrPort" },
         "priority": { "$ref": "outputs.schema.json#/$defs/hyperhdrPriority" }
+      }
+    },
+    "CaptureDelaySource": {
+      "title": "CaptureDelaySource",
+      "enum": ["default", "model", "saved"],
+      "description": "Where the capture delay in effect comes from. `default`: the service's default. `model`: the default for this TV model (some models need longer). `saved`: set with the `set-capture` command and saved on the TV."
+    },
+    "CaptureSettingsStatus": {
+      "title": "CaptureSettingsStatus",
+      "description": "The capture settings in effect (what `set-capture` sets), for showing and editing them. Missing from services older than 1.4.0.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["delayMs", "source", "defaultDelayMs", "model"],
+      "properties": {
+        "delayMs": { "type": "integer", "x-unit": "ms", "description": "Capture delay in effect; the running capture switches to it with its next frame." },
+        "source": { "$ref": "#/$defs/CaptureDelaySource" },
+        "defaultDelayMs": { "type": "integer", "x-unit": "ms", "description": "This TV's default: the delay without a saved one (`set-capture` with `delayMs: null`)." },
+        "model": { "type": ["string", "null"], "description": "TV model the service read (system info `model_name`), which picks the default; null if it could not be read." }
       }
     },
     "CaptureState": {

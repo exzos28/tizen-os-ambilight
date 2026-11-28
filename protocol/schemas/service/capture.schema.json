@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/exzos28/tizen-os-ambilight/main/protocol/schemas/service/capture.schema.json",
+  "title": "ServiceCaptureSettings",
+  "description": "Capture settings the UI can change: the JSON carried as a string in the `capture` value of the `set-capture` command (see command-request.schema.json), and the file the service saves it to. The service rejects anything invalid (ok: false); otherwise it applies the settings to the running capture right away (a pause stays a pause) and keeps them for the next start.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["delayMs"],
+  "properties": {
+    "delayMs": {
+      "type": ["integer", "null"],
+      "minimum": 20,
+      "maximum": 100,
+      "x-unit": "ms",
+      "description": "Time the video processor gets to measure a block, between setting its position and reading it. Longer is steadier on some TVs (single points jumping on a still picture) and slower: about `delayMs × ceil(points / slots)` per frame. null: this TV's default (`captureSettings.defaultDelayMs` in the status)."
+    }
+  }
+}

@@ -2,7 +2,7 @@
 // @ambilight/protocol ESP32 client, see index.ts) and an in-memory mock for a desktop browser
 // (mock.ts). Wire types come from @ambilight/protocol.
 
-import type { Esp32Client, ServiceCommand, ServiceCommandResult, ServiceOutputs, ServiceStatus } from '@ambilight/protocol';
+import type { Esp32Client, ServiceCaptureSettings, ServiceCommand, ServiceCommandResult, ServiceOutputs, ServiceStatus } from '@ambilight/protocol';
 
 /** Whether the launcher can reach the service, and its last status. */
 export type ServiceLink =
@@ -24,6 +24,11 @@ export interface ServiceApi {
    * live; the service saves it on the TV. ok: false with the service's reason if it is invalid.
    */
   setOutputs(outputs: ServiceOutputs): Promise<ServiceCommandResult>;
+  /**
+   * `set-capture`: the capture delay, used from the next frame; the service saves it on the TV.
+   * `delayMs: null` goes back to this TV's default. ok: false with the service's reason if invalid.
+   */
+  setCapture(capture: ServiceCaptureSettings): Promise<ServiceCommandResult>;
   /** Launches the service (AppControl command=start), the old launcher's *Start*. */
   start(): Promise<void>;
 }
