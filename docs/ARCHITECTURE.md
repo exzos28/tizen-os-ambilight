@@ -185,6 +185,13 @@ The TV is short on memory, so the app stays small: only the current screen is mo
 fonts only, no blur, shadows or transitions; the only animations are in the *Test pattern*. The
 widget is not preloaded (no `prelaunch.support`), and Back on Home exits it.
 
+`index.html` carries an inline ES5 crash screen that runs before the bundle, so it works even
+on a web engine too old to parse it. It collects the errors and unhandled rejections that reach
+the window and, once `#app` is empty (the app never rendered, or a render error unmounted it;
+also checked 5 s after load), shows them with their stacks, the app version, the user agent and
+whether the engine can parse `?.` / `??`, for a photo in a TV report. Errors while the app is on
+screen don't show it. Back exits the app from it.
+
 | Path | What |
 |---|---|
 | `src/App.tsx` | Shell: section rail + the one mounted screen, remote keys, status poll |
