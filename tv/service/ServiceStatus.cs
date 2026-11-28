@@ -57,6 +57,12 @@ namespace Service
             }
         }
 
+        // The delay in use changed while capture runs (set-capture).
+        public void Delay(int delayMs)
+        {
+            lock (_lock) _delayMs = delayMs;
+        }
+
         public void Failed(CaptureFailure kind, string reason)
         {
             lock (_lock)
@@ -152,15 +158,22 @@ namespace Service
 
         // The whole reply for the launcher's status panel (StatusPort). version is the package
         // version (null if it could not be read); a null output writer means that output is
-        // off. outputs is the output configuration in effect (the "outputs" section); its
+        // off. outputs is the output configuration in effect (the "outputs" section);
+        // captureSettings the capture settings ("captureSettings", left out when null). Their
         // Warnings are the configWarnings.
         public static void WriteService(Utf8JsonWriter w, string version, CaptureStatus capture,
-            Action<Utf8JsonWriter> esp32, Action<Utf8JsonWriter> hyperHdr, OutputConfig outputs)
+            Action<Utf8JsonWriter> esp32, Action<Utf8JsonWriter> hyperHdr, OutputConfig outputs,
+            CaptureSettings captureSettings = null)
         {
             w.WriteStartObject();
             w.WriteString("version", version);
             w.WritePropertyName("capture");
             capture.WriteJson(w);
+            if (captureSettings != null)
+            {
+                w.WritePropertyName("captureSettings");
+                captureSettings.WriteJson(w);
+            }
             w.WritePropertyName("esp32");
             WriteOutput(w, esp32);
             w.WritePropertyName("hyperhdr");
@@ -169,6 +182,8 @@ namespace Service
             outputs.WriteJson(w);
             w.WriteStartArray("configWarnings");
             foreach (var warning in outputs.Warnings) w.WriteStringValue(warning);
+            if (captureSettings != null)
+                foreach (var warning in captureSettings.Warnings) w.WriteStringValue(warning);
             w.WriteEndArray();
             w.WriteEndObject();
         }

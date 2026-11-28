@@ -92,8 +92,9 @@ namespace Service
         // Returns true on clean stop (token cancelled — CaptureLoop does that to pause,
         // re-initialise or exit), false on failure. Hands every captured frame to onFrame (on
         // this thread); onFrame must not block. Progress and failures also go to status, for
-        // the launcher's status panel.
-        public static bool Run(Action<EdgeFrame> onFrame, Action<string, string> log, CaptureStatus status, CancellationToken token)
+        // the launcher's status panel. delayMs is read before every frame, so a new delay
+        // (set-capture) applies from the next frame without re-initialising.
+        public static bool Run(Action<EdgeFrame> onFrame, Action<string, string> log, CaptureStatus status, Func<int> delayMs, CancellationToken token)
         {
             lock (_runLock)
             {
@@ -127,7 +128,7 @@ namespace Service
 
                 int ret = getCondition(out VEPPIRgbMeasureInfo hw);
                 log("HwCondition", Invariant($"ret={ret} blocks={hw.measureBlockCnt} blockSize={hw.measureBlockWidth}x{hw.measureBlockHeight} full={hw.measureFullWidth}x{hw.measureFullHeight} delay={hw.measureDelay}ms"));
-                int delay = Config.CaptureDelayMs >= 0 ? Config.CaptureDelayMs : hw.measureDelay;
+                int delay = delayMs();
                 status.Hardware(ret, hw.measureBlockCnt, hw.measureBlockWidth, hw.measureBlockHeight,
                     hw.measureFullWidth, hw.measureFullHeight, hw.measureDelay, delay);
 
@@ -198,6 +199,13 @@ namespace Service
 
                 while (!token.IsCancellationRequested)
                 {
+                    int nextDelay = delayMs();
+                    if (nextDelay != delay)
+                    {
+                        log("CaptureDelay", Invariant($"{delay}ms -> {nextDelay}ms"));
+                        delay = nextDelay;
+                        status.Delay(delay);
+                    }
                     long frameStart = sw.ElapsedMilliseconds;
                     int badReads = 0, lastBadRet = 0;
 

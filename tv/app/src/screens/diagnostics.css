@@ -71,6 +71,13 @@
 .diag-output .diag-facts dd { font-size: 17px; }
 .diag-output > .diag-facts:only-child { padding-top: 14px; }
 
+/* ---- capture timing */
+.diag-timing { display: flex; flex-direction: column; gap: 16px; }
+.diag-timing-value { display: flex; align-items: center; gap: 14px; font-size: 30px; font-weight: 600; }
+.diag-timing-value .diag-muted { font-size: 22px; font-weight: 400; margin-left: 12px; }
+.diag-arrow { font-size: 20px; color: var(--ui-line); }
+.diag-arrow.on { color: var(--ui-text); }
+
 /* ---- settings */
 .diag-note { font-size: 20px; color: var(--ui-text-2); }
 .diag-warnings { margin: 0; padding-left: 24px; font-size: 19px; line-height: 1.45; color: var(--ui-warn-text); }

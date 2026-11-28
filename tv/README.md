@@ -60,7 +60,7 @@ More points give finer spatial detail at a lower frame rate. Since the ESP32 int
 
 ### Tuning
 
-Sample point counts, edge inset and capture delay are compile-time constants in `service/Config.cs`; their defaults and effects are listed in [docs/ARCHITECTURE.md](../docs/ARCHITECTURE.md#tv-service-tvserviceconfigcs--compile-time-constants). The top and bottom points sit 330 px in (`EdgeInsetTopBottomPx`), below the ~277 px letterbox bars of 2.39:1 films on a 4K panel.
+The capture delay can be changed per TV on the launcher's *Diagnostics* screen (*Capture timing*, saved on the TV); its default is 20 ms, 35 ms on an S90C (`ModelCaptureDelays`). Sample point counts, edge inset and the default delays are compile-time constants in `service/Config.cs`; their defaults and effects are listed in [docs/ARCHITECTURE.md](../docs/ARCHITECTURE.md#tv-service-tvserviceconfigcs--compile-time-constants). The top and bottom points sit 330 px in (`EdgeInsetTopBottomPx`), below the ~277 px letterbox bars of 2.39:1 films on a 4K panel.
 
 ### Measured HW parameters (Samsung 4K TV, Tizen 9.0, SDP)
 
@@ -80,7 +80,7 @@ service/
   CaptureLoop.cs      Runs capture on its own thread: retries, pause / resume, re-init
   Discovery.cs        Background UDP discovery of ESP32s / tools/server.py
   ServiceStatus.cs    Capture state + JSON for the launcher's status
-  ServiceCommands.cs  Launcher commands: pause, resume, rediscover
+  ServiceCommands.cs  Launcher commands: pause, resume, rediscover, set-outputs, set-capture
   StatusPort.cs       Local message port the launcher polls for status and sends commands to
   Esp32Output.cs      UDP frames to discovered ESP32s
   HyperHdrOutput.cs   HyperHDR FlatBuffers client (see docs/HYPERHDR.md)
@@ -88,7 +88,9 @@ service/
   EdgeImage.cs        Edge samples → small RGB image for HyperHDR
   OutputConfig.cs     Parses res/ambilight.json
   EdgeFrame.cs        One frame of edge samples
-  Config.cs           Ports, discovery timing, sample points, edge inset, delay
+  Config.cs           Ports, discovery timing, sample points, edge inset, default delays
+  CaptureSettings.cs  Capture delay: this model's default, the one saved with set-capture
+  SettingsFile.cs     Atomic writes of the files the commands save
   res/ambilight.json  Output settings — edit before building
   tizen-manifest.xml  Manifest: on-boot service, contentanalysis privilege
 

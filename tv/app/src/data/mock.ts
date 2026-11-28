@@ -14,8 +14,14 @@
 // ?outputs=hyperhdr   saved: HyperHDR only
 // A HyperHDR host connects 1 s after set-outputs if it starts with 192.168. or ends in .local;
 // any other host is refused.
+//
+// Capture delay (set-capture), on top of any state:
+// ?model=s90c         a QE65S90CATXXU, whose default delay is 35 ms (Config.ModelCaptureDelays)
+// ?service=old        a service older than 1.4.0: no captureSettings in the status
+// The frame time follows the delay (7 batches of 2 slots).
 
 import {
+  CAPTURE_DELAY_MS, type CaptureSettingsStatus, type ServiceCaptureSettings,
   type CaptureStatus, type HyperHdrOutputStatus, type OutputsStatus, type ServiceOutputs, type Esp32Config, type Esp32Metrics, type Esp32Status, LedMode, type ServiceCommandResult,
   type ServiceStatus, limits,
 } from '@ambilight/protocol';
@@ -26,7 +32,8 @@ export type MockState = 'ok' | 'lost' | 'none' | 'off' | 'unsupported' | 'two';
 const HOST = '192.168.50.245';
 const HYPERHDR_HOST = '192.168.50.20';
 const HOST_2 = '192.168.50.246';
-const FRAME_MS = 140;
+/** Batches per frame: 14 points, 2 slots. */
+const BATCHES = 7;
 
 // A sunset scene, EdgeFrame order: top L→R (4), right T→B (3), bottom R→L (4), left B→T (3).
 const SCENE = [
@@ -63,6 +70,14 @@ function readMockOutputs(search: string): MockOutputs {
 
 export function createMock(state: MockState, preset: MockOutputs = readMockOutputs(location.search)): Backend {
   const t0 = Date.now();
+  const query = new URLSearchParams(location.search);
+  const model = query.get('model') === 's90c' ? 'QE65S90CATXXU' : 'QE50QN92DATXXU';
+  const oldService = query.get('service') === 'old';
+  const defaultDelayMs = /^[A-Z]{2}\d{2,3}S90C/.test(model) ? 35 : 20;
+  /** set-capture's delay, null = none saved. */
+  let savedDelayMs: number | null = null;
+  const delayMs = () => savedDelayMs ?? defaultDelayMs;
+  const frameMs = () => delayMs() * BATCHES;
   let serviceUp = state !== 'off';
   let paused = false;
   /** lost: the controller is gone from 2 s after start until "Search now". */
@@ -106,12 +121,12 @@ export function createMock(state: MockState, preset: MockOutputs = readMockOutpu
         retryInMs: 30000 - ((now - t0) % 30000),
       };
     }
-    const hw = { ret: 0, blocks: 2, blockW: 16, blockH: 16, fullW: 3840, fullH: 2160, hwDelayMs: 20, delayMs: 20 };
-    const frames = Math.floor((now - t0) / FRAME_MS);
+    const hw = { ret: 0, blocks: 2, blockW: 16, blockH: 16, fullW: 3840, fullH: 2160, hwDelayMs: 20, delayMs: delayMs() };
+    const frames = Math.floor((now - t0) / frameMs());
     if (paused) return { state: 'paused', failure: null, error: null, failedAttempts: 0, hw, frames };
     return {
       state: 'running', failure: null, error: null, failedAttempts: 0, hw, frames,
-      frameMs: FRAME_MS, lastFrameAgoMs: (now - t0) % FRAME_MS, reads: 14, badReads: 0, lastBadRet: 0,
+      frameMs: frameMs(), lastFrameAgoMs: (now - t0) % frameMs(), reads: 14, badReads: 0, lastBadRet: 0,
       h: 4, v: 3, rgb: SCENE.map((c, i) => drift(c, now - t0, i)).join(''),
     };
   }
@@ -149,6 +164,27 @@ export function createMock(state: MockState, preset: MockOutputs = readMockOutpu
     return delay({ ok: true, error: null }, 150);
   }
 
+  // Checks like the service's (CaptureSettings.Parse).
+  function setCapture(c: ServiceCaptureSettings): Promise<ServiceCommandResult> {
+    if (!serviceUp) return delay({ ok: false, error: 'The service is not running' });
+    if (oldService) return delay({ ok: false, error: 'unknown command "set-capture" (expected pause, resume, rediscover or set-outputs)' });
+    const d = c.delayMs;
+    if (d !== null && !(Number.isInteger(d) && d >= CAPTURE_DELAY_MS.min && d <= CAPTURE_DELAY_MS.max)) {
+      return delay({ ok: false, error: `invalid capture settings: delayMs must be null or an integer ${CAPTURE_DELAY_MS.min}..${CAPTURE_DELAY_MS.max}` });
+    }
+    savedDelayMs = d;
+    return delay({ ok: true, error: null }, 150);
+  }
+
+  function captureSettings(): CaptureSettingsStatus {
+    return {
+      delayMs: delayMs(),
+      source: savedDelayMs !== null ? 'saved' : defaultDelayMs !== 20 ? 'model' : 'default',
+      defaultDelayMs,
+      model,
+    };
+  }
+
   function status(): ServiceStatus {
     const now = Date.now();
     const hosts = !controllerPresent() ? [] : state === 'two' ? [HOST, HOST_2] : [HOST];
@@ -156,6 +192,7 @@ export function createMock(state: MockState, preset: MockOutputs = readMockOutpu
     return {
       version: '1.2.0',
       capture: capture(now),
+      ...(oldService ? {} : { captureSettings: captureSettings() }),
       esp32: outputs.esp32.enabled ? { enabled: true, hosts, framesSent, sendErrors: 0, lastError: null } : { enabled: false },
       hyperhdr: hyperHdr(now),
       outputs: { ...outputs, esp32: { ...outputs.esp32 }, hyperhdr: { ...outputs.hyperhdr } },
@@ -207,6 +244,7 @@ export function createMock(state: MockState, preset: MockOutputs = readMockOutpu
       },
       command,
       setOutputs,
+      setCapture,
       start() {
         setTimeout(() => { serviceUp = true; }, 800);
         return delay(undefined, 100);
@@ -235,7 +273,7 @@ export function createMock(state: MockState, preset: MockOutputs = readMockOutpu
     }),
     platform: {
       appVersion: () => '1.2.0',
-      modelName: () => 'QE50QN92D',
+      modelName: () => model,
       exit: () => console.info('[mock] exit()'),
     },
   };

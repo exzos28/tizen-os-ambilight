@@ -607,6 +607,29 @@ export interface EventLogEntry {
 }
 
 // ------------------------------------------------------------------------------------------------
+// service/capture.schema.json
+
+/**
+ * Capture settings the UI can change: the JSON carried as a string in the `capture` value of the
+ * `set-capture` command (see command-request.schema.json), and the file the service saves it to.
+ * The service rejects anything invalid (ok: false); otherwise it applies the settings to the
+ * running capture right away (a pause stays a pause) and keeps them for the next start.
+ */
+export interface ServiceCaptureSettings {
+  /**
+   * Time the video processor gets to measure a block, between setting its position and reading it.
+   * Longer is steadier on some TVs (single points jumping on a still picture) and slower: about
+   * `delayMs × ceil(points / slots)` per frame. null: this TV's default
+   * (`captureSettings.defaultDelayMs` in the status).
+   *
+   * @minimum 20
+   * @maximum 100
+   * @unit ms
+   */
+  delayMs: number | null
+}
+
+// ------------------------------------------------------------------------------------------------
 // service/command-reply.schema.json
 
 /**
@@ -631,7 +654,7 @@ export interface ServiceCommandReply {
  * Command the UI sends to the service's local message port `ambilight.status`, with `ambilight.ui`
  * as the reply port. A bundle of string key/values. The service replies with ServiceCommandReply.
  */
-export type ServiceCommandRequest = ServiceSimpleCommandRequest | ServiceSetOutputsRequest
+export type ServiceCommandRequest = ServiceSimpleCommandRequest | ServiceSetOutputsRequest | ServiceSetCaptureRequest
 
 /**
  * Commands without arguments. `pause`: stop capture (state `paused`) until `resume`. `resume`:
@@ -669,6 +692,22 @@ export interface ServiceSetOutputsRequest {
   command: 'set-outputs'
   /** ServiceOutputs as a JSON string. */
   outputs: string
+  /**
+   * Optional request id, chosen by the UI; the service echoes it as `id` in the reply, so a late
+   * reply can't be taken for the answer to another command. Without it the reply has no `id`
+   * (older UIs). A longer id is answered with ok: false and no `id`, without running the command.
+   *
+   * @maxLength 64
+   */
+  id?: string
+}
+
+/** `set-capture`: set the capture delay, live, and save it for the next start. */
+export interface ServiceSetCaptureRequest {
+  request: 'command'
+  command: 'set-capture'
+  /** ServiceCaptureSettings as a JSON string. */
+  capture: string
   /**
    * Optional request id, chosen by the UI; the service echoes it as `id` in the reply, so a late
    * reply can't be taken for the answer to another command. Without it the reply has no `id`
@@ -791,6 +830,11 @@ export interface ServiceStatus {
    * captured since the last (re)start.
    */
   capture: CaptureStatus
+  /**
+   * The capture settings in effect (what `set-capture` sets), for showing and editing them.
+   * Missing from services older than 1.4.0.
+   */
+  captureSettings?: CaptureSettingsStatus
   /** UDP output to the discovered controllers. */
   esp32: Esp32OutputStatus
   /** TCP output to HyperHDR. */
@@ -801,8 +845,8 @@ export interface ServiceStatus {
    */
   outputs: OutputsStatus
   /**
-   * Problems found in the output settings in effect: res/ambilight.json (the affected outputs are
-   * disabled), or saved settings that could not be used. Empty after a successful `set-outputs`.
+   * Problems found in the settings in effect: res/ambilight.json (the affected outputs are
+   * disabled), or saved output or capture settings that could not be used (their defaults apply).
    */
   configWarnings: string[]
 }
@@ -861,6 +905,46 @@ export interface HyperHdrOutputSettingsInEffect {
    * @default 150
    */
   priority: number
+}
+
+/**
+ * Where the capture delay in effect comes from. `default`: the service's default. `model`: the
+ * default for this TV model (some models need longer). `saved`: set with the `set-capture` command
+ * and saved on the TV.
+ */
+export type CaptureDelaySource = 'default' | 'model' | 'saved'
+
+/** Every CaptureDelaySource, in schema order. */
+export const CaptureDelaySourceValues = ['default', 'model', 'saved'] as const
+
+/**
+ * The capture settings in effect (what `set-capture` sets), for showing and editing them. Missing
+ * from services older than 1.4.0.
+ */
+export interface CaptureSettingsStatus {
+  /**
+   * Capture delay in effect; the running capture switches to it with its next frame.
+   *
+   * @unit ms
+   */
+  delayMs: number
+  /**
+   * Where the capture delay in effect comes from. `default`: the service's default. `model`: the
+   * default for this TV model (some models need longer). `saved`: set with the `set-capture`
+   * command and saved on the TV.
+   */
+  source: CaptureDelaySource
+  /**
+   * This TV's default: the delay without a saved one (`set-capture` with `delayMs: null`).
+   *
+   * @unit ms
+   */
+  defaultDelayMs: number
+  /**
+   * TV model the service read (system info `model_name`), which picks the default; null if it
+   * could not be read.
+   */
+  model: string | null
 }
 
 /**

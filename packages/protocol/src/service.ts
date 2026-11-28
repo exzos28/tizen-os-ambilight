@@ -6,8 +6,8 @@
 //     .requestRemoteMessagePort(constants.tvApp.serviceAppId, constants.messagePort.servicePort)
 //     .sendMessage(buildStatusRequest(), local)
 import { constants } from './generated/constants.ts'
-import { CaptureFailureValues, CaptureStateValues, OutputsSourceValues, ServiceCommandValues } from './generated/types.ts'
-import type { ServiceCommand, ServiceCommandResult, ServiceOutputs, ServiceStatus } from './generated/types.ts'
+import { CaptureDelaySourceValues, CaptureFailureValues, CaptureStateValues, OutputsSourceValues, ServiceCommandValues } from './generated/types.ts'
+import type { ServiceCaptureSettings, ServiceCommand, ServiceCommandResult, ServiceOutputs, ServiceStatus } from './generated/types.ts'
 
 /** One entry of a MessagePort message, as tizen.messageport sends and delivers it. */
 export interface MessagePortDataItem {
@@ -99,6 +99,28 @@ export function buildSetOutputsRequest(outputs: ServiceOutputs, options: Command
   ]
 }
 
+/** Range of ServiceCaptureSettings.delayMs (capture.schema.json). */
+export const CAPTURE_DELAY_MS = { min: 20, max: 100 } as const
+
+/**
+ * {request: "command", command: "set-capture", capture: "<JSON>", id?} — sets the capture delay,
+ * live, and saves it on the TV; `delayMs: null` goes back to this TV's default. Throws TypeError
+ * for a delay that is not null or an integer in CAPTURE_DELAY_MS.
+ */
+export function buildSetCaptureRequest(capture: ServiceCaptureSettings, options: CommandRequestOptions = {}): MessagePortDataItem[] {
+  const delayMs = capture?.delayMs
+  if (delayMs !== null && !(Number.isInteger(delayMs) && delayMs >= CAPTURE_DELAY_MS.min && delayMs <= CAPTURE_DELAY_MS.max)) {
+    throw new TypeError(`capture.delayMs must be null or an integer from ${CAPTURE_DELAY_MS.min} to ${CAPTURE_DELAY_MS.max}`)
+  }
+  const payload: ServiceCaptureSettings = { delayMs }
+  return [
+    { key: mp.requestKey, value: 'command' },
+    { key: mp.commandKey, value: 'set-capture' },
+    { key: mp.captureKey, value: JSON.stringify(payload) },
+    ...idItem(options.id),
+  ]
+}
+
 function idItem(id: string | undefined): MessagePortDataItem[] {
   if (id === undefined) return []
   if (typeof id !== 'string' || id.length > MAX_COMMAND_ID_LENGTH) {
@@ -147,6 +169,14 @@ function checkServiceStatus(s: Json): ServiceStatus {
   expect(typeof c.failedAttempts === 'number', 'status.capture.failedAttempts')
   expect(typeof c.frames === 'number', 'status.capture.frames')
   expect(c.rgb === undefined || (typeof c.rgb === 'string' && typeof c.h === 'number' && typeof c.v === 'number'), 'status.capture.rgb')
+
+  // Missing from services older than 1.4.0 (a launcher can meet one still running after an update).
+  if (s.captureSettings !== undefined) {
+    const cs = object(s.captureSettings, 'status.captureSettings')
+    expect(typeof cs.delayMs === 'number' && typeof cs.defaultDelayMs === 'number', 'status.captureSettings delays')
+    expect(oneOf(cs.source, CaptureDelaySourceValues), 'status.captureSettings.source')
+    expect(cs.model === null || typeof cs.model === 'string', 'status.captureSettings.model')
+  }
 
   const e = object(s.esp32, 'status.esp32')
   expect(typeof e.enabled === 'boolean', 'status.esp32.enabled')

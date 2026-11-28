@@ -33,11 +33,21 @@ namespace Service
         public const int EdgeInsetSidePx = 250;
         public const int EdgeInsetTopBottomPx = 330;
 
-        // Delay (ms) between set_position and get_pixel.
-        // HW reports 20ms. Lower values = faster but may glitch.
-        // Set to -1 to use HW-reported delay.
-        // HW needs exactly 20ms to measure. Confirmed by diagnostics:
-        // <20ms returns garbage, 20ms+ returns correct values.
+        // Default delay (ms) between set_position and get_pixel: the hardware reports 20 ms,
+        // and less returns garbage. The launcher can change it per TV (set-capture,
+        // CaptureSettings.cs); saved in SavedCaptureFile.
         public const int CaptureDelayMs = 20;
+
+        // Models whose default is longer, by a regex on the model code (system info model_name,
+        // e.g. QE65S90CATXXU): the first match wins.
+        //   S90C (2023): at 20 ms single points jump by 70+ on a still picture (4 of 14 points),
+        //   at 35 ms all stay within ±0.3 (#33). Costs frame rate: about 6.9 → 4.0 fps.
+        public static readonly (string Pattern, int DelayMs)[] ModelCaptureDelays =
+        {
+            (@"^[A-Z]{2}\d{2,3}S90C", 35),
+        };
+
+        // Written by set-capture into the app's data directory (DirectoryInfo.Data).
+        public const string SavedCaptureFile = "capture.json";
     }
 }

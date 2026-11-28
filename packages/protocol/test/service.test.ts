@@ -2,9 +2,11 @@ import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import { readFileSync } from 'node:fs'
 import {
+  CAPTURE_DELAY_MS,
   MAX_COMMAND_ID_LENGTH,
   ServiceReplyError,
   buildCommandRequest,
+  buildSetCaptureRequest,
   buildSetOutputsRequest,
   buildStatusRequest,
   constants,
@@ -12,7 +14,7 @@ import {
   parseServiceReply,
   parseServiceStatus,
 } from '../src/index.ts'
-import type { MessagePortDataItem, ServiceCommand, ServiceOutputs } from '../src/index.ts'
+import type { MessagePortDataItem, ServiceCaptureSettings, ServiceCommand, ServiceOutputs } from '../src/index.ts'
 import { fixture, fixtureText } from './fixtures.ts'
 
 const schemaFile = (name: string) =>
@@ -77,6 +79,24 @@ describe('requests', () => {
       { ...good, hyperhdr: { ...good.hyperhdr, priority: null } },
     ]
     for (const outputs of bad) assert.throws(() => buildSetOutputsRequest(outputs as ServiceOutputs), TypeError)
+  })
+
+  it('builds the set-capture request', () => {
+    const capture = fixture<ServiceCaptureSettings>('service/capture')
+    assert.deepEqual(buildSetCaptureRequest(capture, { id: '9' }), asItems(fixture('service/command-request.set-capture')))
+    const items = buildSetCaptureRequest({ delayMs: null })
+    assert.deepEqual(items.map((i) => i.key), ['request', 'command', 'capture'])
+    assert.deepEqual(JSON.parse(items[2]!.value as string), fixture('service/capture.default'))
+  })
+
+  it('rejects capture delays the service would refuse', () => {
+    const delay = schemaFile('capture').properties.delayMs
+    assert.deepEqual(CAPTURE_DELAY_MS, { min: delay.minimum, max: delay.maximum })
+    assert.doesNotThrow(() => buildSetCaptureRequest({ delayMs: CAPTURE_DELAY_MS.min }))
+    assert.doesNotThrow(() => buildSetCaptureRequest({ delayMs: CAPTURE_DELAY_MS.max }))
+    const bad: unknown[] = [CAPTURE_DELAY_MS.min - 1, CAPTURE_DELAY_MS.max + 1, 25.5, '35', undefined]
+    for (const delayMs of bad) assert.throws(() => buildSetCaptureRequest({ delayMs } as ServiceCaptureSettings), TypeError)
+    assert.throws(() => buildSetCaptureRequest(null as unknown as ServiceCaptureSettings), TypeError)
   })
 
   it('uses the message port names from constants.json', () => {
@@ -154,6 +174,12 @@ describe('parseServiceStatus', () => {
   }
 
   const running = () => fixture<Record<string, any>>('service/status')
+
+  it('accepts a status without captureSettings (services older than 1.4.0)', () => {
+    const s = running()
+    delete s.captureSettings
+    assert.deepEqual(parseServiceStatus(JSON.stringify(s)), s)
+  })
   const bad: [string, (s: Record<string, any>) => void][] = [
     ['an unknown capture state', (s) => { s.capture.state = 'sleeping' }],
     ['an unknown failure', (s) => { s.capture.failure = 'cosmic-rays' }],
@@ -168,6 +194,9 @@ describe('parseServiceStatus', () => {
     ['an unknown outputs.source', (s) => { s.outputs.source = 'cloud' }],
     ['outputs.hyperhdr without priority', (s) => { delete s.outputs.hyperhdr.priority }],
     ['outputs.esp32 that is not an object', (s) => { s.outputs.esp32 = true }],
+    ['an unknown captureSettings.source', (s) => { s.captureSettings.source = 'guess' }],
+    ['captureSettings without defaultDelayMs', (s) => { delete s.captureSettings.defaultDelayMs }],
+    ['a captureSettings.model that is not a string', (s) => { s.captureSettings.model = 42 }],
   ]
   for (const [what, mutate] of bad) {
     it(`rejects ${what}`, () => {
