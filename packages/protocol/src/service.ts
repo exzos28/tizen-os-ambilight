@@ -82,6 +82,9 @@ export function buildSetOutputsRequest(outputs: ServiceOutputs, options: Command
   if (hyperhdr.priority !== undefined && typeof hyperhdr.priority !== 'number') {
     throw new TypeError('outputs.hyperhdr.priority must be a number')
   }
+  if (hyperhdr.fullFrame !== undefined && typeof hyperhdr.fullFrame !== 'boolean') {
+    throw new TypeError('outputs.hyperhdr.fullFrame must be a boolean')
+  }
   const payload: ServiceOutputs = {
     esp32: { enabled: esp32.enabled },
     hyperhdr: {
@@ -89,6 +92,7 @@ export function buildSetOutputsRequest(outputs: ServiceOutputs, options: Command
       host: hyperhdr.host,
       port: hyperhdr.port,
       ...(hyperhdr.priority !== undefined ? { priority: hyperhdr.priority } : {}),
+      ...(hyperhdr.fullFrame !== undefined ? { fullFrame: hyperhdr.fullFrame } : {}),
     },
   }
   return [
@@ -142,10 +146,15 @@ function checkServiceStatus(s: Json): ServiceStatus {
 
   const c = object(s.capture, 'status.capture')
   expect(oneOf(c.state, CaptureStateValues), 'status.capture.state')
+  expect(c.backend === undefined || c.backend === null || typeof c.backend === 'string', 'status.capture.backend')
+  expect(c.backendError === undefined || c.backendError === null || typeof c.backendError === 'string', 'status.capture.backendError')
   expect(c.failure === null || oneOf(c.failure, CaptureFailureValues), 'status.capture.failure')
   expect(c.error === null || typeof c.error === 'string', 'status.capture.error')
   expect(typeof c.failedAttempts === 'number', 'status.capture.failedAttempts')
   expect(typeof c.frames === 'number', 'status.capture.frames')
+  expect(c.pixelFrames === undefined || typeof c.pixelFrames === 'number', 'status.capture.pixelFrames')
+  expect(c.pixelFrameMs === undefined || typeof c.pixelFrameMs === 'number', 'status.capture.pixelFrameMs')
+  expect(c.lastPixelFrameAgoMs === undefined || typeof c.lastPixelFrameAgoMs === 'number', 'status.capture.lastPixelFrameAgoMs')
   expect(c.rgb === undefined || (typeof c.rgb === 'string' && typeof c.h === 'number' && typeof c.v === 'number'), 'status.capture.rgb')
 
   const e = object(s.esp32, 'status.esp32')
@@ -167,6 +176,7 @@ function checkServiceStatus(s: Json): ServiceStatus {
   const oh = object(o.hyperhdr, 'status.outputs.hyperhdr')
   expect(typeof oh.enabled === 'boolean' && typeof oh.host === 'string', 'status.outputs.hyperhdr')
   expect(typeof oh.port === 'number' && typeof oh.priority === 'number', 'status.outputs.hyperhdr port / priority')
+  expect(oh.fullFrame === undefined || typeof oh.fullFrame === 'boolean', 'status.outputs.hyperhdr.fullFrame')
   return s as unknown as ServiceStatus
 }
 
