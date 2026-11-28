@@ -1,5 +1,11 @@
 # tizen-os-ambilight
 
+## 1.3.1
+
+### Patch Changes
+
+- [#39](https://github.com/exzos28/tizen-os-ambilight/pull/39) [`4ce3195`](https://github.com/exzos28/tizen-os-ambilight/commit/4ce31957788160533449a4eb09cb283dd2c5cc33) Thanks [@exzos28](https://github.com/exzos28)! - TV app: when the launcher doesn't start or crashes, it shows the error with its stack, the app version and the web engine on screen instead of a black screen, for a photo in a TV report.
+
 ## 1.3.0
 
 ### Minor Changes
