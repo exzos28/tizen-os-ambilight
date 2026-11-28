@@ -1,5 +1,11 @@
 # tizen-os-ambilight
 
+## 1.4.0
+
+### Minor Changes
+
+- [#41](https://github.com/exzos28/tizen-os-ambilight/pull/41) [`3f68070`](https://github.com/exzos28/tizen-os-ambilight/commit/3f6807046716b40c0a7289f7cbb2042cd3519ee0) Thanks [@exzos28](https://github.com/exzos28)! - TV app: the capture delay can be changed on Diagnostics (*Capture timing*, 20–100 ms, saved on the TV), for TVs where single LEDs jump on a still picture. An S90C now defaults to 35 ms ([#33](https://github.com/exzos28/tizen-os-ambilight/issues/33)), other TVs stay at 20 ms. The ESP32 doesn't need an update.
+
 ## 1.3.1
 
 ### Patch Changes
