@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://raw.githubusercontent.com/exzos28/tizen-os-ambilight/main/protocol/schemas/esp32/settings.schema.json",
+  "$id": "https://raw.githubusercontent.com/Peketr/AmbiWLED/main/protocol/schemas/esp32/settings.schema.json",
   "description": "Every ESP32 setting, stored in the NVS namespace `ambilight`. Definitions only: GET /config and the POST /save/* bodies reference them. `default` is the value of a fresh (or factory-reset) device; `minimum`/`maximum` is the valid range — out-of-range values sent to the device are clamped, except `ip_octet`.",
   "$defs": {
     "wifi_ssid": {

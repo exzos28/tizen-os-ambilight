@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://raw.githubusercontent.com/exzos28/tizen-os-ambilight/main/protocol/schemas/service/command-request.schema.json",
+  "$id": "https://raw.githubusercontent.com/Peketr/AmbiWLED/main/protocol/schemas/service/command-request.schema.json",
   "title": "ServiceCommandRequest",
   "description": "Command the UI sends to the service's local message port `ambilight.status`, with `ambilight.ui` as the reply port. A bundle of string key/values. The service replies with ServiceCommandReply.",
   "oneOf": [

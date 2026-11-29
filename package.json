@@ -3,7 +3,7 @@
   "version": "1.4.0",
   "private": true,
   "description": "DIY ambilight for Samsung Tizen TVs. This file drives project versioning with changesets and the protocol tooling (protocol/, packages/protocol); the TV launcher has its own package in tv/app.",
-  "repository": "github:exzos28/tizen-os-ambilight",
+  "repository": "github:Peketr/AmbiWLED",
   "license": "MIT",
   "scripts": {
     "changeset": "changeset",

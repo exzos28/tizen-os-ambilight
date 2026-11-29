@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://raw.githubusercontent.com/exzos28/tizen-os-ambilight/main/protocol/schemas/event-log/event.schema.json",
+  "$id": "https://raw.githubusercontent.com/Peketr/AmbiWLED/main/protocol/schemas/event-log/event.schema.json",
   "title": "EventLogEntry",
   "description": "Event the TV service posts as JSON (HTTP POST to port 9000, path `/`) to every discovered host, fire-and-forget. Only tools/server.py listens there.",
   "type": "object",

@@ -56,7 +56,7 @@ Two ways to install: with **Apps2Samsung** from a release, without build tools (
 Every release has the package attached as `ambiwled-tv-vX.Y.Z.wgt`. It is signed with the Tizen SDK's default certificate — a TV only accepts a certificate bound to its own DUID — so it has to be re-signed for your TV. [Apps2Samsung](https://github.com/Apps2Samsung/Apps2Samsung) does that.
 
 1. Turn on Developer Mode with your PC's IP as *Host PC IP* ([4.1](#41-enable-developer-mode-on-the-tv), steps 1–3).
-2. In Apps2Samsung, pick the TV, find **AmbiWLED** in the catalog and press *Install*. Or download `ambiwled-tv-vX.Y.Z.wgt` from the [latest release](https://github.com/exzos28/tizen-os-ambilight/releases/latest) and install it as a custom `.wgt`. On the first install it creates a certificate for your TV (Samsung account sign-in in the browser).
+2. In Apps2Samsung, pick the TV, find **AmbiWLED** in the catalog and press *Install*. Or download `ambiwled-tv-vX.Y.Z.wgt` from the [latest release](https://github.com/Peketr/AmbiWLED/releases/latest) and install it as a custom `.wgt`. On the first install it creates a certificate for your TV (Samsung account sign-in in the browser).
 3. If the app is already installed from VS Code, delete it on the TV first: a package signed with another certificate can't be installed over it.
 4. Continue with [4.4 Start](#44-start).
 

@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://raw.githubusercontent.com/exzos28/tizen-os-ambilight/main/protocol/schemas/esp32/common.schema.json",
+  "$id": "https://raw.githubusercontent.com/Peketr/AmbiWLED/main/protocol/schemas/esp32/common.schema.json",
   "description": "Value types shared by the ESP32 API schemas. Definitions only.",
   "$defs": {
     "led_count": {

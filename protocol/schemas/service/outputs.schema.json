@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://raw.githubusercontent.com/exzos28/tizen-os-ambilight/main/protocol/schemas/service/outputs.schema.json",
+  "$id": "https://raw.githubusercontent.com/Peketr/AmbiWLED/main/protocol/schemas/service/outputs.schema.json",
   "title": "ServiceOutputs",
   "description": "Which outputs the service streams to: the JSON carried as a string in the `outputs` value of the `set-outputs` command (see command-request.schema.json). The service rejects the whole command (ok: false) if anything is invalid; otherwise it applies the settings right away and saves them, so they replace res/ambilight.json from the next start on. The HyperHDR image size isn't part of it and stays as it was.",
   "type": "object",

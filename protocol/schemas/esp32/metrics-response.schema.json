@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://raw.githubusercontent.com/exzos28/tizen-os-ambilight/main/protocol/schemas/esp32/metrics-response.schema.json",
+  "$id": "https://raw.githubusercontent.com/Peketr/AmbiWLED/main/protocol/schemas/esp32/metrics-response.schema.json",
   "title": "Esp32Metrics",
   "description": "GET /metrics — runtime metrics.",
   "type": "object",

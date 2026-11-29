@@ -70,7 +70,7 @@ contract fails CI; so does a schema change the service doesn't follow.
 (e.g. `allOf`, `if`, `patternProperties`), so a schema change can't silently generate wrong code.
 
 - **One message per file**, `<name>.schema.json`, with a `title` — the generated type name —
-  and a `$id` under `https://raw.githubusercontent.com/exzos28/tizen-os-ambilight/main/protocol/schemas/`
+  and a `$id` under `https://raw.githubusercontent.com/Peketr/AmbiWLED/main/protocol/schemas/`
   matching its path. Files with only `$defs` (`settings`, `common`) are definition libraries.
 - **Field names are wire names.** Objects must set `"additionalProperties": false`.
 - **Named types**: a `$defs` entry with a `title` becomes its own TypeScript type; one without is

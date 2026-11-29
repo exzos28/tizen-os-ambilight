@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://raw.githubusercontent.com/exzos28/tizen-os-ambilight/main/protocol/schemas/service/status.schema.json",
+  "$id": "https://raw.githubusercontent.com/Peketr/AmbiWLED/main/protocol/schemas/service/status.schema.json",
   "title": "ServiceStatus",
   "description": "TV service status: the JSON carried as a string in the `status` value of the reply to {request: \"status\"} (see status-reply.schema.json).",
   "type": "object",

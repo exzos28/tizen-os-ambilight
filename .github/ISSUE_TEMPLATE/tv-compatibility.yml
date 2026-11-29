@@ -6,7 +6,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Thanks for testing! Both working and non-working results help. See [CONTRIBUTING.md](https://github.com/exzos28/tizen-os-ambilight/blob/main/docs/CONTRIBUTING.md) for how to collect the service log.
+        Thanks for testing! Both working and non-working results help. See [CONTRIBUTING.md](https://github.com/Peketr/AmbiWLED/blob/main/docs/CONTRIBUTING.md) for how to collect the service log.
   - type: input
     id: model
     attributes:

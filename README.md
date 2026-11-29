@@ -67,7 +67,7 @@ flowchart LR
   C --> D["4 · Calibrate<br/><small>Strip layout on the TV</small>"]
 ```
 
-**[Build guide](docs/BUILDING.md)** · [Hardware](docs/HARDWARE.md) · [Installation](docs/INSTALL.md) · [Latest release](https://github.com/exzos28/tizen-os-ambilight/releases/latest)
+**[Build guide](docs/BUILDING.md)** · [Hardware](docs/HARDWARE.md) · [Installation](docs/INSTALL.md) · [Latest release](https://github.com/Peketr/AmbiWLED/releases/latest)
 
 ## Install the TV app
 

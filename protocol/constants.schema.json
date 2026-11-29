@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://raw.githubusercontent.com/exzos28/tizen-os-ambilight/main/protocol/constants.schema.json",
+  "$id": "https://raw.githubusercontent.com/Peketr/AmbiWLED/main/protocol/constants.schema.json",
   "description": "Format of constants.json: groups of named constants. Every group becomes a key of `constants` in @ambilight/protocol; groups with `cppPrefix` are also emitted to esp32/src/generated/ProtocolLimits.h as `<cppPrefix>_<KEY_IN_UPPER_SNAKE>`.",
   "type": "object",
   "required": ["$schema"],

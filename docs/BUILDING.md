@@ -100,4 +100,4 @@ More: [HYPERHDR.md](HYPERHDR.md).
 | First pixels flicker | Short data wire, 330 Ω, common GND |
 | Far end dim on white | Power both ends of the strip |
 
-Stuck? [Open an issue](https://github.com/exzos28/tizen-os-ambilight/issues/new/choose) with the TV model and a photo of *Diagnostics*.
+Stuck? [Open an issue](https://github.com/Peketr/AmbiWLED/issues/new/choose) with the TV model and a photo of *Diagnostics*.

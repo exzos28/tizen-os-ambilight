@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://raw.githubusercontent.com/exzos28/tizen-os-ambilight/main/protocol/schemas/esp32/calibration-request.schema.json",
+  "$id": "https://raw.githubusercontent.com/Peketr/AmbiWLED/main/protocol/schemas/esp32/calibration-request.schema.json",
   "title": "CalibrationRequest",
   "description": "POST /save/calibration and POST /preview/calibration body (application/x-www-form-urlencoded; shown here as the values before encoding). Omitted fields keep their value, out-of-range values are clamped. /save/calibration saves the layout, sets `num_leds` to the sum of the sides and shows the calibration preview; /preview/calibration only shows the preview. Replies with Esp32Message.",
   "type": "object",

@@ -1,6 +1,6 @@
 {
   "$schema": "https://unpkg.com/@changesets/config@3.0.0/schema.json",
-  "changelog": ["@changesets/changelog-github", { "repo": "exzos28/tizen-os-ambilight" }],
+  "changelog": ["@changesets/changelog-github", { "repo": "Peketr/AmbiWLED" }],
   "commit": false,
   "fixed": [],
   "linked": [],
