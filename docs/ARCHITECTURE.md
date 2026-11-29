@@ -18,23 +18,16 @@ wiring in [HARDWARE.md](HARDWARE.md).
 │  (HW video engine)      (.NET)                  └─► HyperHdrOutput │
 │                                                                    │
 │  Service_App.cs — lifecycle, outputs, event log                    │
-│  Discovery.cs — finds ESP32s in the background                     │
+│  WledFinder.cs — finds WLED on the subnet                          │
 │  StatusPort.cs — answers the launcher's status requests, commands  │
 │  tv/ui — launcher web app (built from tv/app: controls, status)    │
 └──────────────────┬───────────────────────────────────┬─────────────┘
-                   │ UDP 9001 (same LAN)               │ TCP 19400 (optional)
+                   │ UDP 4048 (same LAN)               │ TCP 19400 (optional)
                    ▼                                   ▼
                                        HyperHDR server — see HYPERHDR.md
 ┌─────────────────────────────────────────────────────────────┐
-│  ESP32                                                      │
-│                                                             │
-│  UDPReceiver  ──►  LEDController  ──►  WS2811 LED strip     │
-│                                                             │
-│  DiscoveryResponder  (answers TV broadcast on UDP 9003)     │
-│  WebPortal  ──►  Preact app (served from flash)             │
-│  NetworkManager  (STA / AP captive-portal fallback)         │
-│  OTAManager  (Arduino OTA)                                  │
-│  RemoteLogger  (Telnet, port 2323)                          │
+│  WLED controller (stock WLED firmware) ──►  LED strip       │
+│  DDP on UDP 4048 for colors, JSON API for on/off            │
 └─────────────────────────────────────────────────────────────┘
 ```
 
@@ -205,8 +198,7 @@ screen don't show it. Back exits the app from it.
 | `src/screens/Outputs.tsx` | The two outputs, each with its own switch: ESP32 controllers (list, *Blink to identify*, *Search again*) and HyperHDR (host, port, priority, connection); sends `set-outputs` |
 | `src/screens/Setup.tsx` | First-run wizard *What lights do you have?*; `shouldShowSetup(status)` |
 | `src/screens/hyperhdr.tsx` | The HyperHDR fields and connection line Outputs and the wizard share |
-| `src/screens/Diagnostics.tsx` | Whether this TV supports capture, what its hardware reports, the live preview with *Test pattern*, the outputs' counters, settings warnings, the QR code of a pre-filled TV report ([Diagnostics](#diagnostics)) |
-| `src/qr.ts` | QR code encoder (byte mode, level L) for the report link |
+| `src/screens/Diagnostics.tsx` | Whether this TV supports capture, what its hardware reports, the live preview with *Test pattern*, the outputs' counters, settings warnings ([Diagnostics](#diagnostics)) |
 | `src/status.ts` | Status lines, problems (most important first) and the header pill from the service status |
 | `src/controllers.ts` | The discovered controllers over HTTP: `/status` + `/config` once, `/metrics` every second while Home is shown; writes |
 | `src/data/` | Adapters: `service.ts` (Tizen message port and AppControl glue around the `@ambilight/protocol` message helpers), `index.ts` (picks the backend; one `createEsp32Client` per controller, 3 s timeout), `mock.ts` (desktop browser, `?state=ok\|lost\|none\|off\|unsupported\|two`), `api.ts` (what the screens use) |
@@ -332,11 +324,14 @@ and nothing changed.
 ### Setup wizard
 
 `src/screens/Setup.tsx`, full screen without the rail. Step 1, *What lights do you have?*:
-*LED strip with an ESP32* (with the number of controllers found), *HyperHDR server* or *Both*;
-◀ ▶ choose, OK continues, ▼ *Skip for now*. The strip alone sends `set-outputs` at once
-(ESP32 on, HyperHDR off with its address kept) and closes. HyperHDR or Both go to step 2, host
-and port: *Connect* sends `set-outputs` (HyperHDR on, ESP32 on only for Both), then shows the
-connection like Outputs does and turns into *Done*. Back returns to step 1.
+*LED strip with WLED* (with the number of WLED controllers found), *HyperHDR server* or *Both*;
+◀ ▶ choose, OK continues, ▼ *Skip for now*. The strip (and Both) go to *Which WLED drives the
+strip?*: the controllers in `status.esp32.found` (name, address, WLED version, LED count). OK on
+one saves its address as `wled_host`; *Find it automatically* saves an empty one; *Search again*
+sends `rediscover`. The strip alone then sends `set-outputs` (strip on, HyperHDR off with its
+address kept) and closes. HyperHDR (and Both, after the WLED step) ask for host and port:
+*Connect* sends `set-outputs` (HyperHDR on, the strip on only for Both), then shows the
+connection like Outputs does and turns into *Done*. Back returns to the previous step.
 
 `shouldShowSetup(status)` is true while `status.outputs.source` is `package` (the outputs were
 never set on this TV) and the wizard was not finished or skipped here (`localStorage`
@@ -381,12 +376,6 @@ The *Diagnostics* section shows the same status in full, for a TV compatibility 
 | Output settings | `outputs.source` and `configWarnings` |
 | Live preview | `capture.rgb` as inner bands and what the first controller's LEDs show as dots, the fps; OK opens the *Test pattern* (closing it comes back here) |
 | Outputs | Per controller: its status line (as on Home), firmware and Wi-Fi from `/status`, uptime, heap (free, lowest, total), `frames_rx` and the last frame's age from `/metrics`; the service's `framesSent` / `sendErrors` / `lastError`; HyperHDR: connection, `replies`, `lastError` |
-| Report this TV | QR code of `issues/new?template=tv-compatibility.yml` with `title`, `model`, `result` (*Works* / *Partially works* / *Doesn't work* from the verdict; left out while the status can't tell) and `log` filled in: the `HwCondition` line in the service's event format, the capture state with `frameMs` / `reads` / `badReads` / `lastBadRet`, or the `CaptureError` with `failure` and `error` |
-
-The report is rebuilt only when the verdict, the hardware reply or the versions change, so the
-QR code holds still while a phone reads it (frame counts and retry times stay out of it).
-`src/qr.ts` encodes it (byte mode, level L, smallest version; about 1.6 kB gzipped); a typical
-report is version 13 (69×69 modules).
 
 There is no event log on this screen: the service keeps none, it only POSTs its events to
 `tools/server.py` ([Event log](#event-log)).
@@ -441,159 +430,11 @@ used is ignored with a `configWarnings` entry, and the default applies.
 
 ---
 
-## 3. ESP32 firmware (`esp32/src/`)
+## 3. LED controller
 
-Arduino/PlatformIO project. All subsystems are singletons initialized in `setup()` and
-driven in `loop()`.
-
-### Boot sequence (`main.cpp`)
-
-```
-1. Config::begin()              load settings from NVS
-2. NetworkManager               connect STA (12 s timeout); fall back to AP "ambilight-setup"
-3. OTAManager::begin()          Arduino OTA
-4. RemoteLogger::begin()        Telnet log server on port 2323
-5. LEDController::begin()       FastLED init, then repaint(): static color in plain mode,
-                                dark in dynamic mode (until frames arrive) or with the lighting off
-6. WebPortal::begin()           HTTP config UI on port 80
-7. UDPReceiver::begin()         listen on UDP 9001 for frames
-8. DiscoveryResponder::begin()  answer discovery probes on UDP 9003
-```
-
-**Factory reset**: hold BOOT (GPIO 0) for 3 s at any time → wipes NVS → restarts.
-
-### Networking (`NetworkManager`)
-
-- **STA mode**: connects via DHCP, then switches to a static IP with the last octet
-  `preferredLastOctet` (setting, default 245) in the gateway's subnet, reusing the gateway
-  and mask. This makes the address predictable without a DHCP reservation. If that address
-  can't work on the network (outside the subnet, the router's own address, network or
-  broadcast address — `StaticIp.h`), the DHCP address is kept and the reason logged.
-  Nothing checks whether another device already uses it. `0` keeps the DHCP address.
-  `handle()` supervises the link, since `WiFi.setAutoReconnect()` stops retrying on its own:
-  when it drops, the saved network is re-begun at once and then every 60 s, and after 90 s
-  down the board restarts (`reset_reason` `sw` in `/metrics`). Only a link that was up
-  counts, so a board that never joined doesn't restart in a loop.
-- **AP mode**: opens the open network `ambilight-setup` and a captive-portal DNS that
-  resolves every name to 192.168.4.1. If Wi-Fi credentials are saved (the AP is only a
-  fallback, e.g. the router was still booting), it runs in `WIFI_AP_STA` mode and retries
-  the station connection for 15 s every 60 s while no client is connected to the AP;
-  once connected it restarts into plain STA mode.
-
-### LED control (`LEDController`)
-
-| Mode | `ledMode` | Behavior |
-|------|-----------|----------|
-| Plain | 0 | All LEDs show `colorR/G/B`; UDP frames are ignored |
-| Dynamic | 1 | UDP frames drive the strip; fades to black 5 s after the last frame |
-
-**Power gating**: with the `power` setting off the strip is dark in both modes and UDP
-frames are ignored; brightness, color and mode are kept and come back when it is turned
-on. What owns the strip is decided in `LightOutput.h` (host-tested), highest priority
-first: identify blink → calibration preview → dark (power off) → plain / dynamic. Boot,
-every change of power or mode, and the end of a preview or identify go through
-`repaint()`, which draws the current owner: the static color in plain mode, black
-otherwise (dynamic frames then blend back in). While frames aren't applied (power off,
-plain mode, preview) `repaint()` also drops the last decoded frame, so turning the lighting
-or dynamic mode back on stays dark until a fresh frame arrives instead of fading in an old
-one.
-
-Frame processing (`applyAmbilight()`, the steps in `ColorPipeline.h`, host-tested in
-`test/test_color_pipeline`). Colors stay RGB throughout: dark or grey samples have a noisy,
-undefined hue, so going through HSV invented colors between neighbouring samples.
-
-1. **Ring smooth**: a 1-2-1 blur of the samples around the screen.
-2. **Saturate** around the Rec.709 luma (`saturation`), so the brightness stays the same.
-3. **Interpolate** each side's samples to its LED count (`ledTop/Right/Bottom/Left`) in RGB,
-   then **map** the sides onto the physical strip using `startCorner` and `clockwise`.
-4. **Pick the path** per LED from how its target changed since the last frame (not from
-   what it shows, so a fade that the LED lags behind stays smooth):
-   - small change, including every step of a fade: `smoothing_ms` (default 200, 0 = none);
-   - a scene cut (the frame's average luma moves by more than 20 %) or a large step down:
-     40 ms, so cuts stay crisp;
-   - a large step up (luma by more than 20 %, or a channel by more than 96: a color cut at the
-     same brightness) without a scene cut: half of `smoothing_ms`, at least 40 ms. A flash or
-     a subtitle on one sample is followed but softened instead of strobing;
-   - the first frame after the strip was dark or cleared, and going dark 5 s after the last
-     frame: 500 ms, a fade instead of a pop.
-5. **Dark threshold** on the output luma with hysteresis (off below 2, on again above 4), so
-   near-black scenes don't toggle LEDs.
-
-`update()` runs at ~60 Hz and moves each LED toward its target with that path's time constant
-(8.8 fixed point, independent of the update rate), then applies the output lookup table
-(white balance, then gamma).
-
-`showCalibrationPreview()` lights the sides red / green / yellow / blue
-(top / right / bottom / left) and the first LED white for 10 s. When it expires,
-`update()` clears it and `repaint()`s the current output.
-
-**Identify** (`POST /identify`, `startIdentify()`): blinks white
-`ESP32_IDENTIFY_BLINKS` (3) times over exactly `ESP32_IDENTIFY_DURATION_MS` (2 s), split
-into equal on / off slots of ≈ 333 ms and ending on an off slot (timeline in
-`LightOutput::Identify`), driven from `update()` without blocking, at the configured
-brightness and power limit. It covers every LED that may be lit — the driven count, LEDs
-a longer calibration preview left lit and the calibrated layout (`Identify::coverage()`)
-— and clears them all when it ends, in the same `FastLED.show()` as the `repaint()` that
-restores the output (one show, no black frame in between). It works with the lighting off.
-While it runs, other redraws (`setNumLeds()`, `repaint()` after a mode, power or color
-change, brightness and power-limit updates, a new preview) only update state
-(`LightOutput::redrawsNow()`): the blink re-applies its current phase on the next update,
-and the end of the blink shows the new state. Frames keep updating the dynamic target
-during the blink. Not saved.
-
-`UDPReceiver` drains all queued datagrams each loop and applies only the newest frame.
-It counts every valid datagram (`frames_rx`, `last_frame_ms` in `GET /metrics`), applied
-or not.
-
-Limits: `MAX_LEDS = 1500`, up to 255 LEDs per side, data on GPIO 23, color order BRG
-(see [HARDWARE.md](HARDWARE.md#led-color-order)).
-
-### Web portal (`WebPortal`)
-
-The phone web app in `esp32/web/` (Preact + TypeScript; `preact`, `@ambilight/protocol` and
-`@ambilight/ui` are its only runtime dependencies) is built by `scripts/embed_web.py` (a
-PlatformIO pre-build step running `npm run build`) into a single HTML file, gzipped (≈ 23 KB),
-embedded as `src/web_ui.h` and served from flash with `Content-Encoding: gzip` — no
-SPIFFS/LittleFS, no webfonts or external requests (the captive portal is offline). It talks
-to the API through `@ambilight/protocol` (`createEsp32Client`, generated types, slider ranges
-and defaults from `limits`; see [protocol/README.md](../protocol/README.md#using-ambilightprotocol))
-and looks like the TV launcher: the same tokens and components from the UI kit
-[`packages/ui`](../packages/ui/README.md), at phone density.
-
-**First-time setup comes first:** while `GET /status` reports `mode: "AP"` (captive portal
-on `ambilight-setup`) the app opens a Wi-Fi setup screen instead of the tabs: network name
-and password → `POST /save/network` (an empty `wifi_ssid` / `ota_host` is never sent), then
-what happens next: the controller restarts and joins the network, it is found at
-`http://<ota_host>.local` or `<subnet>.<ip_octet>`, and the TV finds it by itself. *Skip*
-opens the tabs anyway.
-
-Otherwise a bottom tab bar with four tabs (the URL hash keeps the tab: `#home`, `#picture`,
-`#layout`, `#device`):
-
-| Tab | What | Requests |
-|---|---|---|
-| Home | Problem banner (no frames for 30 s while following the picture, power limit dimming, controller not answering); *Lighting* switch; *Brightness*; *Mode*: Follow the picture / Static color with the TV's six swatches and a custom color; live status: receiving from the TV (`last_frame_ms` < 2 s) with frames and age, estimated strip power, Wi-Fi signal | `POST /save/power`, `/save/leds` (brightness, color; 300 ms after the last change), `/save/mode`; `GET /metrics` every 2 s while the page is visible, `GET /status` every 10 s |
-| Picture | Gamma, saturation, white balance R/G/B, *Reset color to defaults*; power limit and one LED's power, power used now | `POST /save/leds` |
-| Layout | Strip diagram (corners: start, sides: direction, colored as the preview lights them), LEDs per side, *Light up the strip*, *Save layout* | `POST /preview/calibration` 400 ms after each change, `POST /save/calibration` on save |
-| Device | Firmware, uptime, memory, Wi-Fi; *Blink to identify*; *Restart* (after a confirmation); Wi-Fi, fixed address, OTA name and password | `POST /identify`, `/restart`, `/save/network` |
-
-Settings are saved to NVS on change; `Config::sanitize()` clamps them to
-valid ranges on every load and save. Every `Config::save()` (one per successful save
-request; rejected requests return before it) bumps the settings revision, `config_rev` in
-`GET /metrics`, which starts at a random value at boot, so clients polling the metrics
-notice changes made by another client (see
-[NETWORKING.md](NETWORKING.md#esp32-http-api)). Only network changes and `POST /restart`
-restart the device. Every response carries `Access-Control-Allow-Origin: *` and `OPTIONS` on any
-path answers the CORS preflight (see [NETWORKING.md](NETWORKING.md#esp32-http-api)).
-
-The firmware uses the `min_spiffs.csv` partition table: two 1.875 MB OTA app slots.
-
-### Other
-
-- **OTA** (`OTAManager`): standard Arduino OTA; hostname and password from settings
-  (default password `123456`).
-- **Remote logger** (`RemoteLogger`): mirrors all log output to Serial and to one Telnet
-  client on port 2323, sending whole lines.
+The strip is driven by a stock [WLED](https://kno.wled.ge/) controller. Layout, brightness,
+color correction and smoothing run in the TV service (`LedPipeline.cs`, `WledOutput.cs`); WLED
+only shows the colors it receives. See [WLED.md](WLED.md).
 
 ---
 
@@ -628,26 +469,9 @@ validation: [HYPERHDR.md](HYPERHDR.md#setup). Invalid sections are disabled and 
 `ConfigWarning` events. These are the settings until the launcher saves its own with the
 [`set-outputs`](#commands) command, which then replace them — see *Saved outputs* there.
 
-### ESP32 settings (NVS)
+### LED settings (`tv/service/LightSettings.cs`)
 
-Stored in the `ambilight` NVS namespace, editable in the web UI (`esp32/src/Config.h`):
-
-| Field | API name | Default | Description |
-|---|---|---|---|
-| `wifiSSID` / `wifiPassword` | `wifi_ssid` / `wifi_pass` | empty | Station credentials |
-| `otaHostname` / `otaPassword` | `ota_host` / `ota_pass` | `ambilight` / `123456` | OTA settings |
-| `numLeds` | `num_leds` | 300 | LEDs driven (set to the sum of the sides on calibration save) |
-| `brightness` | `brightness` | 100 | 0–255 |
-| `colorR/G/B` | `color` | white | Color in plain mode |
-| `ledTop/Right/Bottom/Left` | `led_top` … | 10 / 6 / 10 / 6 | LEDs per side |
-| `startCorner` | `start_corner` | 0 | 0 = top-left, 1 = top-right, 2 = bottom-right, 3 = bottom-left |
-| `clockwise` | `clockwise` | true | Strip direction from the start corner |
-| `ledMode` | `led_mode` | 1 | 0 = plain, 1 = dynamic |
-| `power` | `power` | true | Lighting on/off (`POST /save/power`, `0`/`1`). Off: dark in both modes, UDP frames ignored; other settings kept |
-| `gamma` | `gamma` | 2.2 | Gamma correction (UI range 0.5–3.0) |
-| `saturation` | `saturation` | 1.0 | Saturation multiplier (UI range 0–2) |
-| `smoothingMs` | `smoothing_ms` | 200 | Time constant of the smoothing of small changes in ms (0–1000, 0 = none); scene cuts and large steps down use 40 ms, large steps up half of it (at least 40 ms) |
-| `whiteBalanceR/G/B` | `wb_r` / `wb_g` / `wb_b` | 255 | Per-channel scale |
-| `preferredLastOctet` | `ip_octet` | 245 | Static IP last octet in the router's subnet; 0 = DHCP; valid 0–254 (checked against the real gateway/mask at connect) |
-| `powerLimitW` | `power_limit_w` | 0 | Max estimated strip power in W; 0 = no limit (0–2000) |
-| `pixelWatts` | `pixel_watts` | 0.72 | Power of one LED pixel at full white, W (0.05–5) |
+Saved on the TV by the service, in the JSON names of
+[`protocol/schemas/esp32/settings.schema.json`](../protocol/schemas/esp32/settings.schema.json),
+which also holds their ranges and defaults. `wled_first_segment` (default `false`) makes the TV
+turn only segment 0 on and off instead of the whole controller.

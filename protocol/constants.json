@@ -91,9 +91,9 @@
   "tvApp": {
     "description": "Tizen application IDs of the TV package.",
     "values": {
-      "packageId": { "value": "fCAYP0k0uD", "description": "Tizen package ID." },
-      "serviceAppId": { "value": "fCAYP0k0uD.Service", "description": "Service application (AppControl `command=start|stop`, message port owner)." },
-      "uiAppId": { "value": "fCAYP0k0uD.ui", "description": "UI (launcher) application." }
+      "packageId": { "value": "AmbiWLEDtv", "description": "Tizen package ID." },
+      "serviceAppId": { "value": "AmbiWLEDtv.Service", "description": "Service application (AppControl `command=start|stop`, message port owner)." },
+      "uiAppId": { "value": "AmbiWLEDtv.ui", "description": "UI (launcher) application." }
     }
   }
 }

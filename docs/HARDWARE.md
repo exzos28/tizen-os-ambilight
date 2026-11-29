@@ -1,4 +1,4 @@
-# Hardware Schematic (ESP32 + 12V WS2811 LED Strip)
+# Hardware Schematic (ESP32 with WLED + 12V WS2811 LED Strip)
 
 ## Wiring diagram
 
@@ -63,20 +63,13 @@ Left: the controller — ESP32 dev board, DC-DC converter (top left), 1000 µF c
 - The 330 Ω resistor on the DATA line dampens signal ringing on long runs — do not omit.
 - Place the 1000 µF capacitor as close to the LED strip power input as possible.
 - **Common ground**: the ESP32 GND and the strip GND must be connected, otherwise the data signal has no reference.
-- ESP32 DATA pin is GPIO 23 (set in `esp32/src/LEDController.h` as `LED_PIN`).
-- Maximum addressable LEDs: 1500 (set in `LEDController.h` as `MAX_LEDS`); up to 255 per side.
+- DATA pin is GPIO 23: set it in WLED under *Config* → *LED Preferences*.
+- Up to 255 LEDs per side (the TV's layout limit).
 - PSU barrel jack: 5.5 × 2.1 mm, center-positive.
 
 ## LED color order
 
-WS2811 strips from different vendors wire the R, G and B channels in different orders. The firmware assumes **BRG**:
-
-```cpp
-// esp32/src/LEDController.cpp
-FastLED.addLeds<WS2811, LED_PIN, BRG>(_leds, _numLeds);
-```
-
-If colors come out wrong, set the strip to solid red (a *Static color* in the web app, or `tools/led_tester.py --mode solid --color 255 0 0`), try `RGB`, `GRB`, `BRG`, etc. until it shows red, and reflash.
+WS2811 strips from different vendors wire the R, G and B channels in different orders; most are **BRG**. Set it in WLED under *Config* → *LED Preferences* → *Color order*: pick a red *Static color* on the TV and change the order until the strip shows red.
 
 ## Power
 

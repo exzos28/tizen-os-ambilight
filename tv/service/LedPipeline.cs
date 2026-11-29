@@ -2,8 +2,8 @@ using System;
 
 namespace Service
 {
-    // How edge samples become LED colors. A C# port of the ESP32 firmware's
-    // esp32/src/StripLayout.h and esp32/src/ColorPipeline.h, so the strip looks the same now that
+    // How edge samples become LED colors. Ported from the ESP32 firmware this
+    // project used to ship (StripLayout.h, ColorPipeline.h), so the strip looks the same now that
     // the TV drives a plain WLED controller:
     //
     //   per frame (~7 fps)   samples → RingSmooth (1-2-1 around the screen) → Saturate (around

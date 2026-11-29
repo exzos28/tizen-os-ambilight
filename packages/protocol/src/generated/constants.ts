@@ -134,10 +134,10 @@ export const constants = {
   /** Tizen application IDs of the TV package. */
   tvApp: {
     /** Tizen package ID. */
-    packageId: 'fCAYP0k0uD',
+    packageId: 'AmbiWLEDtv',
     /** Service application (AppControl `command=start|stop`, message port owner). */
-    serviceAppId: 'fCAYP0k0uD.Service',
+    serviceAppId: 'AmbiWLEDtv.Service',
     /** UI (launcher) application. */
-    uiAppId: 'fCAYP0k0uD.ui',
+    uiAppId: 'AmbiWLEDtv.ui',
   },
 } as const

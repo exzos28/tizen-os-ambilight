@@ -1,14 +1,15 @@
 // First-run setup: "What lights do you have?" — a WLED strip, a HyperHDR server or both.
-// The strip alone is sent at once (set-outputs); HyperHDR asks for the server's address first
-// (step 2), connects and shows whether it answers. Shown once: when the outputs were never
+// The strip goes to a list of the WLED controllers the service found on the network: OK on one
+// saves its address (wled_host) and turns the strip output on. HyperHDR asks for the server's
+// address, connects and shows whether it answers. Shown once: when the outputs were never
 // set (status.outputs.source "package") and the wizard was not finished or skipped on this TV.
 // Outputs opens it again ("Run setup again"), over its own screen (`inline`).
 
 import '@ambilight/ui/tokens.css';
 import type { ComponentChildren } from 'preact';
-import { useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { Button, KeyHint, Logo, StatusDot } from '@ambilight/ui';
-import type { ServiceStatus } from '@ambilight/protocol';
+import type { ServiceStatus, WledFound } from '@ambilight/protocol';
 import { Footer } from '../components/Footer';
 import { EDGE_LEFT, type FocusGrid, step } from '../focus';
 import {
@@ -44,6 +45,8 @@ export function shouldShowSetup(status: ServiceStatus | null): boolean {
 
 type Choice = 'esp' | 'hyperhdr' | 'both';
 const CHOICES: Choice[] = ['esp', 'hyperhdr', 'both'];
+type Step = 'lights' | 'wled' | 'hdr';
+const WLED_BUTTONS = ['wled-auto', 'wled-search', 'back'];
 
 export interface SetupProps extends ScreenProps {
   /** Finished or skipped (the outputs are set, or left as they are). */
@@ -56,7 +59,7 @@ export function Setup(p: SetupProps) {
   const { link } = p;
   const outputs = link.kind === 'up' ? link.status.outputs : null;
 
-  const [stepNo, setStepNo] = useState<1 | 2>(1);
+  const [stepNo, setStepNo] = useState<Step>('lights');
   const [choice, setChoice] = useState<Choice>(() =>
     outputs?.hyperhdr.enabled ? (outputs.esp32.enabled ? 'both' : 'hyperhdr') : 'esp');
   const [focus, setFocus] = useState<string>(`opt-${choice}`);
@@ -66,8 +69,16 @@ export function Setup(p: SetupProps) {
   const [error, setError] = useState<string | null>(null);
   /** Step 2: when the settings were sent and taken (Date.now()), 0 = not yet. */
   const [appliedAt, setAppliedAt] = useState(0);
+  /** WLED step: what OK on a controller or Search is doing. */
+  const [picked, setPicked] = useState<string | null>(null);
   const applied = appliedAt > 0;
   const lastReplyAt = useLastReply(link);
+
+  // The WLED controllers the service's scan found (status.esp32.found), at most 5 on screen.
+  const esp = link.kind === 'up' ? link.status.esp32 : null;
+  const wleds: WledFound[] = (esp && esp.enabled ? esp.found : undefined) ?? [];
+  const shownWleds = wleds;
+  const wledList = useRef<HTMLDivElement>(null);
 
   const shown: HyperHdrDraft = draft ?? (outputs ? draftOf(outputs.hyperhdr) : { host: '', port: '19400', priority: '150' });
 
@@ -78,7 +89,7 @@ export function Setup(p: SetupProps) {
 
   const send = async (enableEsp: boolean, enableHdr: boolean) => {
     if (!outputs || busy) {
-      if (!outputs) setError('The Ambilight service is not running, so nothing can be set yet.');
+      if (!outputs) setError('The AmbiWLED service is not running, so nothing can be set yet.');
       return false;
     }
     const s = settingsOf(shown, enableHdr);
@@ -96,10 +107,18 @@ export function Setup(p: SetupProps) {
   };
 
   // ---------------------------------------------------------------- focus grid
-  const grid: FocusGrid = stepNo === 1
+  const grid: FocusGrid = stepNo === 'lights'
     ? [
       CHOICES.map((c, i) => ({ id: `opt-${c}`, col: i, nav: { down: 'skip' } })),
       [{ id: 'skip', col: 2, nav: { up: `opt-${choice}` } }],
+    ]
+    : stepNo === 'wled'
+    ? [
+      // The list on the left, the buttons in a column on the right.
+      ...Array.from({ length: Math.max(wleds.length, WLED_BUTTONS.length) }, (_x, i) => [
+        ...(i < wleds.length ? [{ id: `wled-${i}`, col: 0, nav: { right: WLED_BUTTONS[Math.min(i, WLED_BUTTONS.length - 1)] } }] : []),
+        ...(i < WLED_BUTTONS.length ? [{ id: WLED_BUTTONS[i], col: 1, nav: wleds.length ? { left: `wled-${Math.min(i, wleds.length - 1)}` } : {} }] : []),
+      ]),
     ]
     : [
       [{ id: 'f-host', col: 0 }],
@@ -115,9 +134,17 @@ export function Setup(p: SetupProps) {
   };
 
   const goBack = () => {
-    if (stepNo === 2) {
-      setStepNo(1);
+    if (stepNo === 'hdr' && choice === 'both') {
+      setStepNo('wled');
       setError(null);
+      setAppliedAt(0);
+      setFocus(shownWleds.length ? 'wled-0' : 'wled-auto');
+      return true;
+    }
+    if (stepNo !== 'lights') {
+      setStepNo('lights');
+      setError(null);
+      setPicked(null);
       setAppliedAt(0);
       setFocus(`opt-${choice}`);
       return true;
@@ -126,16 +153,47 @@ export function Setup(p: SetupProps) {
     return false; // first run: the shell's Back (to the TV)
   };
 
+  const toHdr = () => {
+    setStepNo('hdr');
+    setFocus(shown.host ? 'connect' : 'f-host');
+  };
+
+  /** Saves the WLED address the service drives ("" = the first one it finds). */
+  const useWled = async (host: string) => {
+    if (busy) return false;
+    setBusy(true);
+    setError(null);
+    setPicked(host ? `Connecting to ${host}…` : null);
+    try {
+      await p.backend.esp32('').saveLeds({ wled_host: host });
+      return true;
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const ok = async (id: string) => {
     if (id.startsWith('opt-')) {
       setChoice(id.slice(4) as Choice);
-      if (id === 'opt-esp') {
-        if (await send(true, false)) finish();
-      } else {
-        setError(null);
-        setStepNo(2);
-        setFocus(shown.host ? 'connect' : 'f-host');
+      setError(null);
+      if (id === 'opt-hyperhdr') toHdr();
+      else {
+        setStepNo('wled');
+        setFocus(shownWleds.length ? 'wled-0' : 'wled-auto');
       }
+    } else if (id === 'wled-search') {
+      setPicked('Searching…');
+      const res = await p.backend.service.command('rediscover');
+      if (!res.ok) setError(res.error ?? 'The search did not start');
+    } else if (id.startsWith('wled-')) {
+      const w = id === 'wled-auto' ? null : shownWleds[+id.slice(5)];
+      if (id !== 'wled-auto' && !w) return;
+      if (!(await useWled(w ? w.host : ''))) return;
+      if (choice === 'both') toHdr();
+      else if (await send(true, false)) finish();
     } else if (id === 'skip') finish();
     else if (id === 'f-host' || id === 'f-port') {
       const field = id.slice(2) as FieldId;
@@ -168,7 +226,11 @@ export function Setup(p: SetupProps) {
   });
 
   const f = (id: string) => p.active && current === id;
-  const found = p.controllers.filter((c) => c.present).length;
+  // Keep the focused controller in view while ▲▼ move through a long list.
+  useEffect(() => {
+    wledList.current?.querySelector('.setup-wled.focused')?.scrollIntoView({ block: 'nearest' });
+  }, [current, stepNo]);
+  const found = wleds.length;
   const conn = connectionLine(link, lastReplyAt, Date.now() - appliedAt < TEST_MS);
 
   return (
@@ -177,20 +239,20 @@ export function Setup(p: SetupProps) {
         <div class="setup-brand">
           <Logo size={52} />
           <span class="setup-brand-text">
-            <span class="setup-brand-name">Ambilight</span>
+            <span class="setup-brand-name">AmbiWLED</span>
             {p.backend.platform.appVersion() && <span class="setup-brand-version ui-num">v{p.backend.platform.appVersion()}</span>}
           </span>
         </div>
         <ol class="setup-steps" aria-label="Setup steps">
-          <li class={stepNo === 1 ? 'current' : ''} aria-current={stepNo === 1 ? 'step' : undefined}><span class="ui-num">1</span>Your lights</li>
-          <li class={stepNo === 2 ? 'current' : ''} aria-current={stepNo === 2 ? 'step' : undefined}><span class="ui-num">2</span>Connect and check</li>
+          <li class={stepNo === 'lights' ? 'current' : ''} aria-current={stepNo === 'lights' ? 'step' : undefined}><span class="ui-num">1</span>Your lights</li>
+          <li class={stepNo !== 'lights' ? 'current' : ''} aria-current={stepNo !== 'lights' ? 'step' : undefined}><span class="ui-num">2</span>Connect and check</li>
         </ol>
       </header>
 
-      {stepNo === 1 ? (
+      {stepNo === 'lights' ? (
         <section class="setup-body">
           <div class="setup-titles">
-            <h1>Set up Ambilight</h1>
+            <h1>Set up AmbiWLED</h1>
             <div class="setup-step-title"><span class="ui-num">Step 1 of 2</span><h2>What lights do you have?</h2></div>
             <p>The TV sends the colors from the edges of the picture to them. You can change this later in Outputs.</p>
           </div>
@@ -218,11 +280,49 @@ export function Setup(p: SetupProps) {
             <Button focused={f('skip')} tabIndex={-1}>Skip for now</Button>
           </div>
         </section>
+      ) : stepNo === 'wled' ? (
+        <section class="setup-body">
+          <div class="setup-titles">
+            <h1>Set up AmbiWLED</h1>
+            <div class="setup-step-title"><span class="ui-num">{choice === 'both' ? 'Step 2 of 3' : 'Step 2 of 2'}</span><h2>Which WLED drives the strip?</h2></div>
+            <p>The WLED controllers found on this network. The TV sends the colors to the one you pick; you can change it later in Outputs.</p>
+          </div>
+
+          <div class="setup-wled-layout">
+            <div class="setup-wled-list" ref={wledList} role="radiogroup" aria-label="WLED controllers">
+              {shownWleds.length ? shownWleds.map((w, i) => (
+                <div key={w.host} class={`setup-wled${f(`wled-${i}`) ? ' focused' : ''}`} role="radio" aria-checked={false}>
+                  <StatusDot tone="ok" />
+                  <span class="setup-wled-text">
+                    <span class="setup-wled-name">{w.name || 'WLED'}</span>
+                    <span class="setup-wled-sub ui-num">{[w.host, w.version && `WLED ${w.version}`, w.leds ? `${w.leds} LEDs` : null].filter(Boolean).join(' · ')}</span>
+                  </span>
+                </div>
+              )) : (
+                <div class="out-conn" role="status">
+                  <StatusDot tone="off" />
+                  <span class="out-conn-text">
+                    <span class="out-conn-title tone-off">No WLED found yet</span>
+                    <span class="out-card-sub">The TV keeps scanning the network. Check that WLED is on the same Wi-Fi, or set its address later in Outputs.</span>
+                  </span>
+                </div>
+              )}
+            </div>
+
+            <div class="setup-wled-actions">
+              <Button focused={f('wled-auto')} tabIndex={-1}>Find it automatically</Button>
+              <Button focused={f('wled-search')} tabIndex={-1}>Search again</Button>
+              <Button focused={f('back')} tabIndex={-1}>Back</Button>
+              {picked && !error && <p class="setup-foot" role="status">{picked}</p>}
+              {error && <p class="setup-error" role="alert">{error}</p>}
+            </div>
+          </div>
+        </section>
       ) : (
         <section class="setup-body">
           <div class="setup-titles">
-            <h1>Set up Ambilight</h1>
-            <div class="setup-step-title"><span class="ui-num">Step 2 of 2</span><h2>Where is your HyperHDR?</h2></div>
+            <h1>Set up AmbiWLED</h1>
+            <div class="setup-step-title"><span class="ui-num">{choice === 'both' ? 'Step 3 of 3' : 'Step 2 of 2'}</span><h2>Where is your HyperHDR?</h2></div>
             <p>
               The address of the computer HyperHDR runs on, and the port of its Flatbuffers server.
               {choice === 'both' ? ' The strip keeps working next to it.' : ''}
@@ -262,12 +362,18 @@ export function Setup(p: SetupProps) {
             <KeyHint k="OK">Done</KeyHint>
             <KeyHint k="↩">Cancel</KeyHint>
           </>
-        ) : stepNo === 1 ? (
+        ) : stepNo === 'lights' ? (
           <>
             <KeyHint k="◀▶">Choose</KeyHint>
             <KeyHint k="OK">Continue</KeyHint>
             <KeyHint k="▼">Skip for now</KeyHint>
             <KeyHint k="↩">{p.inline ? 'Back to Outputs' : 'Back to TV'}</KeyHint>
+          </>
+        ) : stepNo === 'wled' ? (
+          <>
+            <KeyHint k="OK">{/^wled-\d/.test(current) ? 'Use this one' : 'Select'}</KeyHint>
+            <KeyHint k="▲▼◀▶">Move</KeyHint>
+            <KeyHint k="↩">Your lights</KeyHint>
           </>
         ) : (
           <>

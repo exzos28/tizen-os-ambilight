@@ -2,7 +2,7 @@ name: Changesets
 
 # On every push to main: if there are pending changesets, open/update the
 # "chore: release" PR. When that PR is merged (no changesets left, new version),
-# tag vX.Y.Z, create the GitHub release from CHANGELOG.md and attach the firmware.
+# tag vX.Y.Z, create the GitHub release from CHANGELOG.md and attach the TV package.
 on:
   push:
     branches: [main]
@@ -48,9 +48,9 @@ jobs:
         if: steps.changesets.outputs.published == 'true'
         run: echo "tag=v$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
 
-  # Tags pushed with GITHUB_TOKEN don't trigger other workflows, so the firmware
+  # Tags pushed with GITHUB_TOKEN don't trigger other workflows, so the
   # release is called from here.
-  firmware:
+  release:
     needs: version
     if: needs.version.outputs.published == 'true'
     permissions:

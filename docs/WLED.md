@@ -56,7 +56,7 @@ flowchart LR
 | `tv/service/WledFinder.cs` | Finds WLED (subnet scan or a set address), reads `/json/info` |
 | `tv/app/src/data/index.ts` | The launcher's controller client, routed to the service |
 
-The ESP32 firmware in `esp32/` is unchanged and still builds, but the TV no longer streams to it.
+The project's own ESP32 firmware and its phone web app have been removed from the repository.
 
 ## What moved from the ESP32 to the TV
 
@@ -75,7 +75,7 @@ done (or kept) by the TV:
 | UDP edge-sample receive | Replaced by DDP of finished LED colors (UDP 4048) | Done |
 | Power limiting | WLED's own ABL current limiter | Configure in WLED |
 | LED type, data pin, LED count | WLED LED Preferences | Configure in WLED |
-| Firmware update over Wi-Fi (`esp32/` script) | WLED's own OTA | Not the TV's job |
+| Firmware update over Wi-Fi | WLED's own OTA | Not the TV's job |
 | Controller web app (settings page on the ESP32) | Launcher screens only | Dropped |
 | Several controllers at once | One WLED controller | Not ported |
 

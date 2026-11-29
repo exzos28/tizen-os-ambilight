@@ -1,8 +1,10 @@
-# Tizen OS Ambilight
+# AmbiWLED
 
 **Ambilight for Samsung TVs, straight from the video processor.** No HDMI splitter, no camera.
 
-[![Release](https://img.shields.io/github/v/release/exzos28/tizen-os-ambilight?style=flat-square)](https://github.com/exzos28/tizen-os-ambilight/releases/latest) [![Build](https://img.shields.io/github/actions/workflow/status/exzos28/tizen-os-ambilight/build.yml?branch=main&style=flat-square&label=build)](https://github.com/exzos28/tizen-os-ambilight/actions/workflows/build.yml) [![License](https://img.shields.io/github/license/exzos28/tizen-os-ambilight?style=flat-square)](LICENSE)
+This is a fork of [exzos28/tizen-os-ambilight](https://github.com/exzos28/tizen-os-ambilight). The difference: instead of the custom ESP32 firmware, the strip runs on a stock [WLED](https://kno.wled.ge/) controller, and the TV does the layout and color processing itself ([WLED.md](docs/WLED.md)).
+
+
 
 ![Ambilight in action](docs/media/demo.gif)
 
@@ -16,19 +18,17 @@ flowchart LR
   subgraph TV["Samsung TV"]
     direction TB
     VP["Video processor<br/><small>measures edge colors after decoding, DRM too</small>"]
-    SVC["Service<br/><small>14 samples · ~7 fps</small>"]
+    SVC["Service<br/><small>14 samples · layout · color-correct · smooth</small>"]
     APP["TV app<br/><small>on/off · brightness · status</small>"]
     VP --> SVC
     APP <-. MessagePort .-> SVC
   end
-  PHONE["Phone<br/><small>controller web app</small>"]
-  ESP["ESP32<br/><small>interpolate · color-correct · smooth</small>"]
+  WLED["WLED controller<br/><small>ESP32 or ESP8266</small>"]
   STRIP["LED strip<br/><small>WS2811 · 12 V</small>"]
   HH["HyperHDR<br/><small>optional</small>"]
-  SVC -- "UDP frames" --> ESP
-  APP -- "HTTP" --> ESP
-  PHONE -- "HTTP" --> ESP
-  ESP --> STRIP
+  SVC -- "DDP · UDP 4048" --> WLED
+  SVC -- "HTTP on/off" --> WLED
+  WLED --> STRIP
   SVC -. "TCP" .-> HH
 ```
 
@@ -39,10 +39,6 @@ The TV finds its controllers on its own. [Architecture](docs/ARCHITECTURE.md) ·
 <p>
   <img src="docs/media/tv-home@2x.png" width="49%" alt="TV app home: lighting switch, brightness, mode, style presets, status">
   <img src="docs/media/tv-home-problem@2x.png" width="49%" alt="TV app when the controller stops answering: the problem and a Search now button on top">
-</p>
-<p>
-  <img src="docs/media/web-ui-home@2x.png" width="195" alt="Controller web app on a phone: lighting switch, brightness, mode and static colors, live status">
-  <img src="docs/media/web-ui-layout@2x.png" width="195" alt="Controller web app on a phone: strip layout with the sides in their preview colors, LEDs per side">
 </p>
 
 ## Supported TVs
@@ -66,9 +62,9 @@ The app installs on Tizen 5.5 and later (2020+ TVs). Capture also needs the pict
 
 ```mermaid
 flowchart LR
-  A["1 · Build<br/><small>ESP32 + strip + PSU</small>"] --> B["2 · Flash<br/><small>Wi-Fi via the ambilight-setup hotspot</small>"]
-  B --> C["3 · Calibrate<br/><small>in the controller's web app</small>"]
-  C --> D["4 · Install the TV app<br/><small>Apps2Samsung, or build it</small>"]
+  A["1 · Build<br/><small>ESP32 + strip + PSU</small>"] --> B["2 · Flash WLED<br/><small>Wi-Fi via the WLED-AP hotspot</small>"]
+  B --> C["3 · Install the TV app<br/><small>Apps2Samsung, or build it</small>"]
+  C --> D["4 · Calibrate<br/><small>Strip layout on the TV</small>"]
 ```
 
 **[Build guide](docs/BUILDING.md)** · [Hardware](docs/HARDWARE.md) · [Installation](docs/INSTALL.md) · [Latest release](https://github.com/exzos28/tizen-os-ambilight/releases/latest)
@@ -79,8 +75,8 @@ The quickest way is [Apps2Samsung](https://github.com/Apps2Samsung/Apps2Samsung)
 
 1. Turn on Developer Mode on the TV: open **Apps**, press **1 2 3 4 5** on the remote, switch *Developer mode* on and enter the IP of the computer or phone running Apps2Samsung as *Host PC IP*. Restart the TV: hold the power button for ~5 s.
 2. Open Apps2Samsung on that computer or phone (same network as the TV) and pick the TV.
-3. Find **Tizen OS Ambilight** in the catalog and press *Install*. The first install asks you to sign in to Samsung once to create a certificate for your TV.
-4. Open **Ambilight** on the TV and press **Start** in the banner. From then on the service starts by itself when the TV boots.
+3. Find **AmbiWLED** in the catalog and press *Install*. The first install asks you to sign in to Samsung once to create a certificate for your TV.
+4. Open **AmbiWLED** on the TV and press **Start** in the banner. From then on the service starts by itself when the TV boots.
 
 Installed it from VS Code before? Delete it on the TV first: a package signed with another certificate can't be installed over it. A release `.wgt`, TV-Store, building from source: [Installation § TV apps](docs/INSTALL.md#4-tv-apps).
 

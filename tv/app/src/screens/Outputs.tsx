@@ -267,7 +267,7 @@ export function Outputs(p: ScreenProps) {
   // ---------------------------------------------------------------- view
   const compact = listed.length > 1;
   const manual = !!wledHost;
-  const espSub = !status ? 'The Ambilight service is not running'
+  const espSub = !status ? 'The AmbiWLED service is not running'
     : !espOn ? 'Off · nothing is sent to WLED'
       : manual ? `At ${wledHost} · set below`
         : !listed.length ? 'Found automatically · searching the network'

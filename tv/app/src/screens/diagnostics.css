@@ -83,11 +83,5 @@
 .diag-warnings { margin: 0; padding-left: 24px; font-size: 19px; line-height: 1.45; color: var(--ui-warn-text); }
 
 /* ---- report */
-.diag-report { flex-direction: row; align-items: center; gap: 28px; }
-.diag-qr { width: 232px; height: 232px; flex-shrink: 0; border-radius: 10px; }
-.diag-report-text { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
-.diag-report-text h2 { font-size: 24px; font-weight: 600; }
-.diag-report-text p { font-size: 18px; line-height: 1.5; color: var(--ui-muted); }
-.diag-url { font-family: monospace; font-size: 17px; color: var(--ui-text-2); }
 
 .diag-muted { font-size: 18px; color: var(--ui-muted); }

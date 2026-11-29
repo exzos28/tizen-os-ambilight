@@ -143,7 +143,7 @@ export interface ConnectionLine {
  * after set-outputs), so "not connected yet" is not an error yet.
  */
 export function connectionLine(link: ServiceLink, lastReplyAt: number, watching: boolean): ConnectionLine {
-  if (link.kind !== 'up') return { tone: 'off', title: 'Unknown', detail: 'The Ambilight service is not running' };
+  if (link.kind !== 'up') return { tone: 'off', title: 'Unknown', detail: 'The AmbiWLED service is not running' };
   const h = link.status.hyperhdr;
   if (!h.enabled) return { tone: 'off', title: 'Off', detail: 'Nothing is sent to the server' };
   if (h.connected && h.replies > 0) {

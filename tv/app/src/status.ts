@@ -131,11 +131,11 @@ export function problems(link: ServiceLink, controllers: Controller[]): Problem[
   if (link.kind === 'checking') return [];
   if (link.kind === 'down') {
     if (link.reason === 'unavailable') {
-      return [{ tone: 'bad', title: 'The app cannot reach the Ambilight service', text: 'This TV does not offer the message ports the app uses to talk to the service.', detail: link.detail }];
+      return [{ tone: 'bad', title: 'The app cannot reach the AmbiWLED service', text: 'This TV does not offer the message ports the app uses to talk to the service.', detail: link.detail }];
     }
     return [{
       tone: 'bad', action: 'start',
-      title: link.reason === 'not-running' ? 'Ambilight service is not running' : 'Ambilight service is not responding',
+      title: link.reason === 'not-running' ? 'AmbiWLED service is not running' : 'AmbiWLED service is not responding',
       text: 'The service captures the screen and sends the colors to the strip. It normally starts with the TV.',
       detail: link.detail,
     }];

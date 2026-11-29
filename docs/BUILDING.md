@@ -9,8 +9,8 @@
 Before buying anything:
 
 1. On the TV: **Apps** → press **1 2 3 4 5** → *Developer mode* on, *Host PC IP* = your computer or phone. Restart the TV (hold power ~5 s).
-2. In [Apps2Samsung](https://github.com/Apps2Samsung/Apps2Samsung): pick the TV → **Tizen OS Ambilight** → *Install*.
-3. Open **Ambilight** on the TV → **Start**.
+2. In [Apps2Samsung](https://github.com/Apps2Samsung/Apps2Samsung): pick the TV → **AmbiWLED** → *Install*.
+3. Open **AmbiWLED** on the TV → **Start**.
 
 <img src="media/tv-home@2x.png" srcset="media/tv-home.png 1x, media/tv-home@2x.png 2x, media/tv-home@3x.png 3x" width="600" alt="TV app home screen with the status of screen capture at the top">
 
@@ -56,29 +56,22 @@ Details: [HARDWARE.md](HARDWARE.md).
 
 <img src="media/strip-on-tv.jpg" width="420" alt="The strip glued along the edges of the TV's back panel">
 
-### A5. Flash
+### A5. Flash WLED
 
-1. Download `ambilight-esp32-factory.bin` from the [latest release](https://github.com/exzos28/tizen-os-ambilight/releases/latest).
-2. In Chrome or Edge open the [ESP Web Flasher](https://espressif.github.io/esptool-js/), connect the ESP32 over USB.
-3. *Connect* → file at **0x0** → *Program*.
+1. In Chrome or Edge open the [WLED web installer](https://install.wled.me/), connect the ESP32 over USB → *Install*.
+2. No port? Install the *CP210x* or *CH340* USB driver. Won't connect? Hold **BOOT** while connecting.
 
-No port? Install the *CP210x* or *CH340* USB driver. Won't connect? Hold **BOOT** while connecting.
+### A6. Wi-Fi and LEDs
 
-### A6. Wi-Fi
+1. Power on → join the **`WLED-AP`** Wi-Fi on your phone (password `wled1234`).
+2. Pick your home Wi-Fi (**2.4 GHz**) → *Save & Connect*.
+3. Back on home Wi-Fi, open WLED (the WLED app finds it) → *Config* → *LED Preferences*: GPIO **23**, type **WS281x**, color order (WS2811 is usually **BRG**), length = all pixels. Save.
 
-1. Power on → join the **`ambilight-setup`** Wi-Fi on your phone.
-2. Pick your home Wi-Fi (**2.4 GHz**) → *Connect*.
-3. Back on home Wi-Fi, open **`http://ambilight.local`** (or the address ending in **.245**).
+### A7. Done and calibrate
 
-### A7. Calibrate
+On the TV: AmbiWLED → **LED strip with WLED**. The TV finds the controller itself (or enter its IP on *Outputs*).
 
-<img src="media/web-ui-layout@2x.png" srcset="media/web-ui-layout.png 1x, media/web-ui-layout@2x.png 2x, media/web-ui-layout@3x.png 3x" width="300" alt="Layout tab: the strip diagram with the sides in their colors">
-
-**Layout** tab: pixels per side, start corner, direction. The strip lights **top red, right green, bottom yellow, left blue**, first pixel white. All four right → **Save layout**.
-
-### A8. Done
-
-On the TV: Ambilight → **LED strip with an ESP32**. The TV finds the controller itself.
+Then *Strip layout* on the TV: pixels per side, start corner, direction. The strip lights **top red, right green, bottom yellow, left blue**, first pixel white. All four right → save. More: [WLED.md](WLED.md).
 
 ---
 
@@ -89,7 +82,7 @@ In HyperHDR (v20+):
 - *Black border detection*: **off**.
 - *Smoothing*: ~250 ms.
 
-On the TV: Ambilight → **HyperHDR server** (or *Outputs* → *HyperHDR*) → its IP and port 19400 → **Apply and test**. HyperHDR gets a new source, **Tizen Ambilight**.
+On the TV: AmbiWLED → **HyperHDR server** (or *Outputs* → *HyperHDR*) → its IP and port 19400 → **Apply and test**. HyperHDR gets a new source, **Tizen Ambilight**.
 
 More: [HYPERHDR.md](HYPERHDR.md).
 
@@ -100,7 +93,7 @@ More: [HYPERHDR.md](HYPERHDR.md).
 | Symptom | Check |
 |---|---|
 | Service doesn't start | Update the app: Tizen 5.5–7 needs 1.2.2+ |
-| No `ambilight-setup` | 5 V on the ESP32? Flash again |
+| No `WLED-AP` | 5 V on the ESP32? Flash again |
 | TV doesn't find the controller | Same network, not a guest one |
 | Wrong side colors while calibrating | Start corner or direction. From the front! |
 | Red shows as green etc. | [Color order](HARDWARE.md#led-color-order) |

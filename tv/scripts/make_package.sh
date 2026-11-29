@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Builds the TV hybrid package (launcher web app + .NET service) published on GitHub Releases:
 #
-#   ambilight-tv-v<version>.wgt   both apps in one package, version from the root package.json
+#   ambiwled-tv-v<version>.wgt   both apps in one package, version from the root package.json
 #   SHA256SUMS-tv.txt
 #
 # The package is signed with the Tizen SDK's default (emulator) certificate. A retail TV only
@@ -74,7 +74,7 @@ WGT="$WORK/hybrid.wgt"
 run_cli "$TZ" pack -t wgt -k "$TPK" -b "$WORK/web.wgt" -o "$WGT"
 [ -f "$WGT" ] || { echo "tz pack produced no $WGT" >&2; exit 1; }
 
-NAME="ambilight-tv-v$VERSION.wgt"
+NAME="ambiwled-tv-v$VERSION.wgt"
 cp "$WGT" "$OUT/$NAME"
 unzip -l "$OUT/$NAME"
 for f in config.xml index.html assets/app.js assets/app.css Service.dll ambilight.json; do

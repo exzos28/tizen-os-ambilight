@@ -32,7 +32,6 @@ The binary UDP color frame and the discovery strings are not JSON; their layout 
 | `packages/protocol/src/generated/types.ts` | A TypeScript type per schema (`Esp32Config`, `ServiceStatus`, …), plus `LedMode` / `StartCorner` value objects and `CaptureStateValues`-style arrays for enums |
 | `packages/protocol/src/generated/limits.ts` | `limits`: range, default and unit of every ESP32 setting (passwords left out) |
 | `packages/protocol/src/generated/constants.ts` | `constants`: constants.json as an `as const` object |
-| `esp32/src/generated/ProtocolLimits.h` | `constexpr` `_MIN` / `_MAX` / `_DEFAULT` of every ESP32 setting and the constants groups that have a `cppPrefix`, in `namespace protocol`. Header-only, only `<stdint.h>`, C++11 — usable from the native host tests |
 
 Never edit them by hand. After changing anything in `protocol/`:
 
@@ -40,7 +39,7 @@ Never edit them by hand. After changing anything in `protocol/`:
 npm ci                    # once, at the repo root
 npm run protocol:gen      # regenerate
 npm run protocol:check    # what CI runs: generated files up to date, constants.json and every
-                          # fixture valid (ajv, strict), C++ header compiles (if a compiler is found)
+                          # fixture valid (ajv, strict)
 ```
 
 Commit the schema change, its fixture(s) and the regenerated files together. `protocol:gen`
@@ -78,9 +77,9 @@ contract fails CI; so does a schema change the service doesn't follow.
   inlined where it is referenced.
 - **Numeric enums with meaning** are written as `oneOf` of `const` branches whose `title` is the
   member name (`led_mode`: `plain` = 0, `dynamic` = 1). They generate `LedMode` (type and value
-  object) and `LED_MODE_PLAIN` / `LED_MODE_DYNAMIC` in C++.
+  object).
 - **Settings** (`esp32/settings.schema.json` `$defs`) need `default`, and numeric ones `minimum`
-  and `maximum`; `limits.ts` and the C++ header are generated from exactly these entries.
+  and `maximum`; `limits.ts` is generated from exactly these entries.
   Passwords are `"writeOnly": true`: never returned by the device, left out of `limits`.
 - **Units** go in the `x-unit` annotation (`"W"`, `"ms"`, `"dBm"`, …).
 - **POST bodies** are form-urlencoded on the wire; their schemas describe the values before

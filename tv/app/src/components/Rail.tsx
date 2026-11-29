@@ -25,7 +25,7 @@ export function Rail({ current, focused, problems, version }: Props) {
       <div class="brand">
         <Logo />
         <div class="brand-text">
-          <span class="brand-name">Ambilight</span>
+          <span class="brand-name">AmbiWLED</span>
           {version && <span class="brand-version">v{version}</span>}
         </div>
       </div>

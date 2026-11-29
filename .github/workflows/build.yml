@@ -20,7 +20,7 @@ jobs:
 
       - run: npm ci
 
-      - name: Generated files up to date, fixtures valid, C++ header compiles
+      - name: Generated files up to date, fixtures valid
         run: npm run protocol:check
 
       - name: Type-check the package
@@ -32,51 +32,6 @@ jobs:
       - name: UI kit (@ambilight/ui) type-check and tests
         working-directory: packages/ui
         run: npm ci && npm run type-check && npm test
-
-  firmware:
-    name: ESP32 firmware + web UI
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 20
-          cache: npm
-          cache-dependency-path: esp32/web/package-lock.json
-
-      - name: Install web UI dependencies
-        run: npm ci
-        working-directory: esp32/web
-
-      - name: Type-check web UI
-        run: npm run type-check
-        working-directory: esp32/web
-
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-
-      - uses: actions/cache@v4
-        with:
-          path: ~/.platformio
-          key: platformio-${{ runner.os }}-${{ hashFiles('esp32/platformio.ini') }}
-
-      - name: Install PlatformIO
-        run: pip install platformio
-
-      - name: Host unit tests (strip layout, power limit, static IP)
-        run: pio test -e native
-        working-directory: esp32
-
-      - name: Build firmware and flashable images
-        run: scripts/make_release.sh release
-        working-directory: esp32
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: esp32-firmware
-          path: esp32/release/
 
   tv-service:
     name: TV service (compile check)

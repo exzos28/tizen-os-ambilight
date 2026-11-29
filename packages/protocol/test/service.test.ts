@@ -102,7 +102,7 @@ describe('requests', () => {
   it('uses the message port names from constants.json', () => {
     assert.equal(constants.messagePort.servicePort, 'ambilight.status')
     assert.equal(constants.messagePort.uiPort, 'ambilight.ui')
-    assert.equal(constants.tvApp.serviceAppId, 'fCAYP0k0uD.Service')
+    assert.equal(constants.tvApp.serviceAppId, 'AmbiWLEDtv.Service')
   })
 })
 

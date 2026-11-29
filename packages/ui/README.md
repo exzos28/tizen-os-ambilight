@@ -1,8 +1,8 @@
 # @ambilight/ui
 
-The shared look of the project's two web apps: the TV launcher (`tv/app`, a 1920×1080 canvas
-driven by the remote) and the controller's phone web app (`esp32/web`, served from the
-ESP32's flash). Design tokens, an inline-SVG icon set and presentational Preact components,
+The look of the TV launcher (`tv/app`, a 1920×1080 canvas driven by the remote). It also has a
+phone density (`data-density="phone"`, native focus and inputs) from the controller web app the
+project used to ship. Design tokens, an inline-SVG icon set and presentational Preact components,
 with the values of the TV launcher's design.
 
 Private package, consumed as TypeScript source like [`@ambilight/protocol`](../../protocol/README.md#using-ambilightprotocol):
@@ -43,7 +43,7 @@ src/
   the native element next to it (a transparent `<input type="range">` over a `SliderBar`, a
   hidden radio before an `Option`, a `<button role="switch">` around a `Switch`).
 - **Each component imports its own small stylesheet**, so a bundle contains only the CSS of
-  what it renders: the ESP32 build keeps no `KeyHint` or `LivePreview` CSS. `sideEffects` lists
+  what it renders. `sideEffects` lists
   only `*.css`, so unused components drop out of the barrel import.
 - **Status is never color alone:** pills and lines always carry text. Text colors keep ≥ 4.5:1
   on the panels (`--ui-muted` #a3aebd on `--ui-panel` is 7.8:1).
@@ -66,7 +66,7 @@ so the package is linked by path:
    kit's files resolve `preact` to the app's copy too:
    `"preact": ["./node_modules/preact/src/index.d.ts"], "preact/*": ["./node_modules/preact/*/src/index.d.ts"]`.
 
-Both `tv/app` and `esp32/web` are set up this way.
+`tv/app` is set up this way.
 
 ## Checks
 
@@ -79,26 +79,24 @@ npm test               # node --test on geometry.ts (Node 24, type stripping)
 
 ## Where the apps use it
 
-Both apps are built on the kit and keep only their shell in their own stylesheet: the TV
-launcher (`tv/app`, `<html data-density="tv">`, focus from its focus manager through
-`focused` props) and the phone web app (`esp32/web`, `data-density="phone"`, native focus and
-inputs). The TV density is the launcher's design to the pixel; check a change to the kit with
+The TV launcher (`tv/app`, `<html data-density="tv">`, focus from its focus manager through
+`focused` props) is built on the kit and keeps only its shell in its own stylesheet. The TV density is the launcher's design to the pixel; check a change to the kit with
 screenshots of the launcher's mock (`tv/app`, `?state=ok|lost|none|off|unsupported`) against
-`docs/media/tv-home*.png` (`scripts/screenshots.sh` regenerates those), and of `esp32/web`'s `npm run build:mock`.
+`docs/media/tv-home*.png` (`scripts/screenshots.sh` regenerates those).
 
-| Kit | TV launcher (`tv/app`) | Phone (`esp32/web`) |
-|---|---|---|
-| `tokens.css`, `base.css` | Entry imports them; `style.css` has the rail, header, footer and the screens' grids | Same; `app.css` has the top bar, tab bar and forms |
-| Icons, `Logo` | Rail (`size` 28), mode options (26) | Tab bar, setup |
-| `Card` | Home tiles (`focused`, `adjusting`), live preview and status panels, placeholder screens | Every section |
-| `Switch` | Lighting tile (`accent`), compact tile (plain) | Inside a `<button role="switch">` |
-| `SliderBar` | Brightness (`knob`; `muted` in the compact tile); no `inset` | Under a transparent `<input type="range">` (`inset`) |
-| `Option` | *Follow the picture* / *Static color* (`checked`, `focused`) inside `role="radio"` wrappers | After a hidden radio input |
-| `ColorSwatches`, `SWATCHES` | Plain elements with `selected`, `focusedIndex`, `small` | Buttons with `onSelect` |
-| `StatusPill` | Header summary | Top bar, unsaved layout |
-| `StatusLine`, `StatusList` | Status panel; compact `card` row while a problem is shown | Home and Device status |
-| `ProblemBanner` | Top of Home, `Button`s as `actions` | Home, Wi-Fi setup |
-| `Button` | Banner and *Test pattern* (`focused`, `tabIndex={-1}`: never focused natively) | Forms and actions |
-| `Kbd`, `KeyHint` | Footer and tile hints, test pattern | — |
-| `LivePreview` | Home (`width={520}`, 1:1) | — |
-| `StripLayoutDiagram` | *Strip layout* screen (to build): `focused` = `corner-0`…`corner-3` or a side name, no callbacks | Layout screen with `onCorner`, `onSide` |
+| Kit | TV launcher (`tv/app`) |
+|---|---|
+| `tokens.css`, `base.css` | Entry imports them; `style.css` has the rail, header, footer and the screens' grids |
+| Icons, `Logo` | Rail (`size` 28), mode options (26) |
+| `Card` | Home tiles (`focused`, `adjusting`), live preview and status panels, placeholder screens |
+| `Switch` | Lighting tile (`accent`), compact tile (plain) |
+| `SliderBar` | Brightness (`knob`; `muted` in the compact tile); no `inset` |
+| `Option` | *Follow the picture* / *Static color* (`checked`, `focused`) inside `role="radio"` wrappers |
+| `ColorSwatches`, `SWATCHES` | Plain elements with `selected`, `focusedIndex`, `small` |
+| `StatusPill` | Header summary |
+| `StatusLine`, `StatusList` | Status panel; compact `card` row while a problem is shown |
+| `ProblemBanner` | Top of Home, `Button`s as `actions` |
+| `Button` | Banner and *Test pattern* (`focused`, `tabIndex={-1}`: never focused natively) |
+| `Kbd`, `KeyHint` | Footer and tile hints, test pattern |
+| `LivePreview` | Home (`width={520}`, 1:1) |
+| `StripLayoutDiagram` | *Strip layout* screen (to build): `focused` = `corner-0`…`corner-3` or a side name, no callbacks |

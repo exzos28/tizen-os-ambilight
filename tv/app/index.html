@@ -3,7 +3,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=1920, initial-scale=1.0">
-    <title>Ambilight</title>
+    <title>AmbiWLED</title>
     <script>
     // Crash screen. Plain ES5 and inline, so it runs before the bundle on any web engine,
     // even one too old to parse the bundle. It collects the errors that reach the window
@@ -31,7 +31,7 @@
             box.setAttribute('data-testid', 'crash-screen');
             box.style.cssText = 'position:fixed;left:0;top:0;right:0;bottom:0;z-index:2147483647;margin:0;padding:48px;' +
                 'overflow:hidden;white-space:pre-wrap;word-wrap:break-word;background:#000;color:#fff;font:24px/1.4 monospace';
-            box.textContent = 'Ambilight did not start. Please send a photo of this screen in a TV report.\n' +
+            box.textContent = 'AmbiWLED did not start. Please send a photo of this screen in a TV report.\n' +
                 'App ' + version() + '\n' + navigator.userAgent + '\n' + engine() + '\n' +
                 (errors.length ? errors.slice(0, 5).join('\n\n') : 'The page stayed empty, no error was reported.');
             document.body.appendChild(box);

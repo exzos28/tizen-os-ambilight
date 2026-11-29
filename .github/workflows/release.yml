@@ -1,6 +1,6 @@
 name: Release
 
-# Builds the firmware images and the TV package and attaches them to the GitHub release of a tag.
+# Builds the TV package and attaches it to the GitHub release of a tag.
 #  - Normal path: called by the Changesets workflow after it tagged vX.Y.Z and created the
 #    release from CHANGELOG.md (tags pushed by GITHUB_TOKEN don't trigger workflows).
 #  - Manual path: push a tag like v1.2.0 yourself; the release is created here.
@@ -12,7 +12,7 @@ on:
   workflow_call:
     inputs:
       tag:
-        description: Tag to build and attach the firmware to, e.g. v1.2.0
+        description: Tag to build and attach the TV package to, e.g. v1.2.0
         required: true
         type: string
 
@@ -20,50 +20,21 @@ permissions:
   contents: write
 
 jobs:
-  firmware:
+  # Creates the release when it doesn't exist yet (manual tag push); the Changesets workflow
+  # has already created it otherwise.
+  release:
     runs-on: ubuntu-latest
     env:
       TAG: ${{ inputs.tag || github.ref_name }}
     steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ inputs.tag || github.ref }}
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 20
-          cache: npm
-          cache-dependency-path: esp32/web/package-lock.json
-
-      - name: Install web UI dependencies
-        run: npm ci
-        working-directory: esp32/web
-
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-
-      - name: Install PlatformIO
-        run: pip install platformio
-
-      - name: Build firmware and flashable images
-        run: scripts/make_release.sh release
-        working-directory: esp32
-
-      - name: Attach to the release
+      - name: Create the release if missing
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          files="esp32/release/ambilight-esp32-factory.bin esp32/release/ambilight-esp32-app.bin esp32/release/SHA256SUMS.txt"
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" $files --clobber
-          else
-            gh release create "$TAG" --title "$TAG" --generate-notes $files
-          fi
+          GH_REPO: ${{ github.repository }}
+        run: gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "$TAG" --generate-notes
 
-  # After firmware: that job creates the release when it doesn't exist yet.
   tv:
-    needs: firmware
+    needs: release
     uses: ./.github/workflows/tv-package.yml
     with:
       tag: ${{ inputs.tag || github.ref_name }}

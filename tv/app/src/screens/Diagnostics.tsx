@@ -1,25 +1,22 @@
 // Diagnostics: whether this TV supports hardware capture and what its video processor reports,
 // the capture delay (set-capture: OK, then ◀ ▶), a live preview of the captured colors with the test patterns, what the outputs (controllers,
-// HyperHDR) report, the settings warnings, and a QR code that opens a pre-filled TV
-// compatibility report on GitHub. ▲▼ move between the sections and
+// HyperHDR) report, and the settings warnings. ▲▼ move between the sections and
 // scroll a section that is taller than the screen; ◀ goes to the rail.
 //
 // No event log here: the service only POSTs its events to tools/server.py (ARCHITECTURE.md,
 // Event log), the TV keeps none.
 
 import { Button, Card, CheckIcon, ErrorIcon, KeyHint, LivePreview, PulseIcon, StatusLine, StatusList, WarnIcon, type Tone } from '@ambilight/ui';
-import type { CaptureSettingsStatus, CaptureStatus, HwCondition, ServiceStatus } from '@ambilight/protocol';
+import type { CaptureSettingsStatus, CaptureStatus, ServiceStatus } from '@ambilight/protocol';
 import type { ComponentChildren } from 'preact';
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import type { Controller } from '../controllers';
 import type { ServiceLink } from '../data';
-import { qrEncode } from '../qr';
 import { allReadsFail, controllerRow, controllerTitle, fps, hyperHdrRow, live, stalled } from '../status';
 import { Footer } from '../components/Footer';
 import type { ScreenProps } from './types';
 import './diagnostics.css';
 
-const REPO = 'https://github.com/exzos28/tizen-os-ambilight';
 /** The library Capture.cs loads (tv/service/Capture.cs LibraryName). */
 const LIBRARY = 'libvideoenhance.so';
 /** ▲▼ inside a section taller than the visible area. */
@@ -36,9 +33,9 @@ interface Verdict { tone: Tone; title: string; text: string }
 
 /** Same reading of the status as Home's banner and pill (status.ts). */
 function verdict(link: ServiceLink): Verdict {
-  if (link.kind === 'checking') return { tone: 'off', title: 'Checking this TV…', text: 'Asking the Ambilight service' };
+  if (link.kind === 'checking') return { tone: 'off', title: 'Checking this TV…', text: 'Asking the AmbiWLED service' };
   if (link.kind === 'down') {
-    return { tone: 'off', title: 'Can’t check this TV', text: link.reason === 'unavailable' ? 'This TV offers no message ports to reach the service' : 'The Ambilight service is not running. Start it on Home.' };
+    return { tone: 'off', title: 'Can’t check this TV', text: link.reason === 'unavailable' ? 'This TV offers no message ports to reach the service' : 'The AmbiWLED service is not running. Start it on Home.' };
   }
   const c = link.status.capture;
   if (c.state === 'failed') {
@@ -67,46 +64,7 @@ function verdict(link: ServiceLink): Verdict {
 
 const retry = (c: CaptureStatus) => (c.retryInMs != null ? ` Trying again in ${Math.ceil(c.retryInMs / 1000)} s.` : '');
 
-/** The issue form's `result` option, when the status tells; otherwise the reporter picks it. */
-function result(link: ServiceLink): 'Works' | 'Partially works' | "Doesn't work" | null {
-  if (link.kind !== 'up') return null;
-  const c = link.status.capture;
-  if (c.state === 'failed' || stalled(c) || allReadsFail(c)) return "Doesn't work";
-  if (c.state === 'running' || (c.state === 'paused' && c.frames > 0 && c.reads != null)) return c.badReads ? 'Partially works' : 'Works';
-  return null;
-}
 
-/** The service's HwCondition event line (same format, tv/service/Capture.cs). */
-const hwLine = (h: HwCondition) =>
-  `HwCondition ret=${h.ret} blocks=${h.blocks} blockSize=${h.blockW}x${h.blockH} full=${h.fullW}x${h.fullH} delay=${h.hwDelayMs}ms${h.delayMs !== h.hwDelayMs ? ` used=${h.delayMs}ms` : ''}`;
-
-/**
- * The `log` field: the HwCondition line and the capture counters of the moment. No frame or
- * attempt count: they change every second, and the QR code would change with them.
- */
-function reportLog(app: string | null, status: ServiceStatus | null): string {
-  const lines = [`TV app ${app ?? '?'}, service ${status?.version ?? '?'} (Diagnostics screen)`];
-  const c = status?.capture;
-  if (c?.hw) lines.push(hwLine(c.hw));
-  if (c?.state === 'failed') {
-    lines.push(`CaptureError failure=${c.failure ?? 'exception'} ${(c.error ?? '').slice(0, 160)}`);
-  } else if (c) {
-    lines.push(`Capture ${c.state}${c.frameMs != null ? ` frameMs=${c.frameMs} reads=${c.reads} badReads=${c.badReads} lastBadRet=${c.lastBadRet}` : ''}`);
-  }
-  return lines.join('\n');
-}
-
-function reportUrl(model: string | null, res: string | null, log: string): string {
-  // GitHub fills issue form fields from query parameters named after their ids.
-  const q = new URLSearchParams({ template: 'tv-compatibility.yml' });
-  if (model) {
-    q.set('title', `TV report: ${model}`);
-    q.set('model', model);
-  }
-  if (res) q.set('result', res);
-  q.set('log', log);
-  return `${REPO}/issues/new?${q}`;
-}
 
 // ---------------------------------------------------------------- formatting
 
@@ -124,9 +82,9 @@ function since(ms: number): string {
 
 // ---------------------------------------------------------------- view
 
-export type Section = 'tv' | 'timing' | 'settings' | 'preview' | 'outputs' | 'report';
+export type Section = 'tv' | 'timing' | 'settings' | 'preview' | 'outputs';
 /** ▲▼ order: the left column top to bottom, then the right one. */
-const SECTIONS: Section[] = ['tv', 'timing', 'settings', 'preview', 'outputs', 'report'];
+const SECTIONS: Section[] = ['tv', 'timing', 'settings', 'preview', 'outputs'];
 
 interface Props extends ScreenProps {
   /** Focus this section on mount (back from the test pattern). */
@@ -229,11 +187,6 @@ export function Diagnostics(p: Props) {
 
   // ---------------------------------------------------------------- content
   const v = verdict(link);
-  const res = result(link);
-  // A new report (and QR code) only when the verdict or the hardware changes, not with every
-  // frame time: the code has to hold still while a phone reads it.
-  const stable = [model, app, status?.version, c?.state, c?.failure, c?.error, hw && hwLine(hw), res].join('|');
-  const qr = useMemo(() => qrEncode(reportUrl(model, res, reportLog(app, status))), [stable]);
 
   const api = !c ? '—'
     : c.failure === 'library' ? `${LIBRARY} · not loaded`
@@ -309,19 +262,6 @@ export function Diagnostics(p: Props) {
           <div data-section="outputs">
             <Card title="Outputs" focused={f('outputs')}>
               <Outputs link={link} controllers={controllers} prev={hist.current.prev} />
-            </Card>
-          </div>
-
-          <div data-section="report">
-            <Card label="Report this TV" focused={f('report')} class="diag-report">
-              {qr ? <QrCode modules={qr} /> : null}
-              <div class="diag-report-text">
-                <h2>Report this TV</h2>
-                {qr
-                  ? <p>Scan with a phone: a GitHub report opens with the model{res ? ', the result' : ''} and the values on this screen filled in. It helps other owners of this model.</p>
-                  : <p>Open github.com/exzos28/tizen-os-ambilight/issues, choose “TV compatibility report” and paste the values on this screen.</p>}
-                <span class="diag-url">github.com/exzos28/tizen-os-ambilight</span>
-              </div>
             </Card>
           </div>
         </div>
@@ -446,23 +386,3 @@ function Outputs({ link, controllers, prev }: { link: ServiceLink; controllers: 
   );
 }
 
-/** Dark modules as one SVG path (horizontal runs), 4 modules of quiet zone. */
-function QrCode({ modules }: { modules: boolean[][] }) {
-  const n = modules.length + 8;
-  let d = '';
-  modules.forEach((row, y) => {
-    for (let x = 0; x < row.length; x++) {
-      if (!row[x]) continue;
-      let w = 1;
-      while (row[x + w]) w++;
-      d += `M${x + 4} ${y + 4}h${w}v1h-${w}z`;
-      x += w - 1;
-    }
-  });
-  return (
-    <svg class="diag-qr" viewBox={`0 0 ${n} ${n}`} shape-rendering="crispEdges" role="img" aria-label="QR code of the report link">
-      <rect width={n} height={n} fill="#fff" />
-      <path d={d} fill="#000" />
-    </svg>
-  );
-}
