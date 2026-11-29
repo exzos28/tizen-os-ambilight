@@ -14,6 +14,8 @@ namespace Service
     //   { "request": "command", "command": "set-outputs", "outputs": "<JSON>", "id"?: "<id>" }
     //   { "request": "command", "command": "set-capture", "capture": "<JSON>", "id"?: "<id>" }
     //       → { "result": "{\"ok\": bool, \"error\": string|null}", "id"?: "<id>" }   (ServiceCommands)
+    //   { "request": "controller", "op": "<op>", "body"?: "<JSON>", "id"?: "<id>" }
+    //       → { "controller": "{\"ok\": bool, \"error\": …, \"data\": …}", "id"?: "<id>" }   (ControllerApi)
     //
     // Other requests get no reply. Not a trusted port: nothing here is secret or harmful, and
     // an untrusted port works no matter how the package was signed.
@@ -24,11 +26,13 @@ namespace Service
         private readonly MessagePort _port;
         private readonly Func<string> _buildStatus;
         private readonly ICommandTarget _commands;
+        private readonly IControllerTarget _controller;
 
-        private StatusPort(Func<string> buildStatus, ICommandTarget commands)
+        private StatusPort(Func<string> buildStatus, ICommandTarget commands, IControllerTarget controller)
         {
             _buildStatus = buildStatus;
             _commands = commands;
+            _controller = controller;
             _port = new MessagePort(PortName, false);
             _port.MessageReceived += OnMessage;
             _port.Listen();
@@ -37,9 +41,9 @@ namespace Service
         // Must be called on the main thread (messages are delivered on its loop, and commands
         // run there). Returns null if the port can't be opened — the service then runs
         // without the panel.
-        public static StatusPort TryStart(Func<string> buildStatus, ICommandTarget commands, Action<string, string> log)
+        public static StatusPort TryStart(Func<string> buildStatus, ICommandTarget commands, IControllerTarget controller, Action<string, string> log)
         {
-            try { return new StatusPort(buildStatus, commands); }
+            try { return new StatusPort(buildStatus, commands, controller); }
             catch (Exception ex)
             {
                 log("StatusPortError", ex.Message);
@@ -68,6 +72,14 @@ namespace Service
                     var (result, id) = ServiceCommands.Handle(Item(e.Message, "id"), Item(e.Message, "command"), Item(e.Message, "outputs"), _commands, Item(e.Message, "capture"));
                     reply.AddItem("result", result);
                     if (id != null) reply.AddItem("id", id);
+                }
+                else if (request == "controller")
+                {
+                    string id = Item(e.Message, "id");
+                    reply.AddItem("controller", id != null && id.Length > ServiceCommands.MaxIdLength
+                        ? ControllerApi.Error($"id is longer than {ServiceCommands.MaxIdLength} characters")
+                        : ControllerApi.Handle(Item(e.Message, "op"), Item(e.Message, "body"), _controller));
+                    if (id != null && id.Length <= ServiceCommands.MaxIdLength) reply.AddItem("id", id);
                 }
                 else return;
                 _port.Send(reply, remote.AppId, remote.PortName);

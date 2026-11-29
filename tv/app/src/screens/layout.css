@@ -1,5 +1,5 @@
 /* Strip layout screen. Kit tokens (--ui-*); .main, .header, .footer come from the app shell.
-   Focus rings are outlines (no shadows on the TV). */
+   Focus rings are spread-only box-shadows (no blur; outlines are square on Chromium 85). */
 
 .lay-body, .lay-steps { line-height: 1.25; }
 
@@ -62,7 +62,7 @@
   white-space: nowrap;
 }
 .lay-pick.checked { padding: 0 19px; border: 2px solid var(--ui-text); background: var(--ui-raised); color: #fff; font-weight: 600; }
-.lay-pick.focused { outline: var(--ui-focus-width) solid var(--ui-focus-color); outline-offset: 2px; }
+.lay-pick.focused { box-shadow: 0 0 0 2px var(--ui-ring-gap, var(--ui-panel)), 0 0 0 calc(2px + var(--ui-focus-width)) var(--ui-focus-color); }
 .lay-pick.silent { color: var(--ui-muted); }
 .lay-pick-host { color: var(--ui-muted); font-weight: 400; font-variant-numeric: tabular-nums; }
 .lay-picker-note { flex-basis: 100%; font-size: 18px; color: var(--ui-muted); }
@@ -103,7 +103,7 @@
   padding: 0 18px;
   border-radius: 14px;
 }
-.lay-row.focused { background: #10151d; outline: 4px solid var(--ui-focus-color); }
+.lay-row.focused { background: #10151d; box-shadow: 0 0 0 4px var(--ui-focus-color); }
 .lay-chip { width: 20px; height: 20px; border-radius: 5px; background: var(--ui-side-top); }
 .lay-chip.right { background: var(--ui-side-right); }
 .lay-chip.bottom { background: var(--ui-side-bottom); }

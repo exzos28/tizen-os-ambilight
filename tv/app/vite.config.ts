@@ -42,9 +42,11 @@ export default defineConfig({
   build: {
     outDir,
     emptyOutDir: false,
-    // Tizen 7.0 (2023 TVs), the oldest supported: Chromium M94 (Samsung web engine specifications).
-    target: 'chrome94',
-    cssTarget: 'chrome94',
+    // Tizen 6.5 (2022 TVs, e.g. the S95B), the oldest supported: Chromium M85 (Samsung web engine
+    // specifications). M85 has no :focus-visible (a selector list with it is dropped whole),
+    // aspect-ratio or inset: the stylesheets avoid them or keep them in rules of their own.
+    target: 'chrome85',
+    cssTarget: 'chrome85',
     modulePreload: false,
     // One stylesheet next to the script (with an iife bundle Vite would inject it from JS).
     cssCodeSplit: false,

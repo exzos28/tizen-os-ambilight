@@ -137,6 +137,18 @@
         "enabled": { "const": false }
       }
     },
+    "WledFound": {
+    "title": "WledFound",
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["host", "name", "version", "leds"],
+    "properties": {
+      "host": { "type": "string", "description": "IPv4 address." },
+      "name": { "type": "string", "description": "WLED's device name." },
+      "version": { "type": "string", "description": "WLED firmware version." },
+      "leds": { "type": "integer", "minimum": 0, "description": "LED count configured in WLED." }
+    }
+  },
     "Esp32OutputEnabled": {
       "title": "Esp32OutputEnabled",
       "type": "object",
@@ -147,7 +159,17 @@
         "hosts": {
           "type": "array",
           "items": { "type": "string" },
-          "description": "Discovered hosts frames are sent to (ESP32s and tools/server.py)."
+          "description": "The WLED controller frames are sent to: one address, or none while it is being searched for."
+        },
+        "kind": { "const": "wled", "description": "The controller type driven." },
+        "searching": { "type": "boolean", "description": "No controller found yet and the network is being scanned for one." },
+        "name": { "type": "string", "description": "The WLED controller's device name." },
+        "version": { "type": "string", "description": "The WLED controller's firmware version." },
+        "wledLeds": { "type": "integer", "minimum": 0, "description": "LED count configured in WLED (LED Preferences). Should be at least the TV's layout total." },
+        "found": {
+          "type": "array",
+          "description": "Every WLED controller the last network scan found, lowest address first, the one in use included. Scanned every 2 minutes and on rediscover.",
+          "items": { "$ref": "#/$defs/WledFound" }
         },
         "framesSent": { "type": "integer", "minimum": 0, "description": "Frames handed to the network. UDP has no replies: sent, not necessarily received." },
         "sendErrors": { "type": "integer", "minimum": 0, "description": "Failed sends." },
@@ -156,7 +178,7 @@
     },
     "Esp32OutputStatus": {
       "title": "Esp32OutputStatus",
-      "description": "UDP output to the discovered controllers.",
+      "description": "DDP output to the WLED controller (the key is still esp32 for compatibility).",
       "oneOf": [{ "$ref": "#/$defs/OutputDisabled" }, { "$ref": "#/$defs/Esp32OutputEnabled" }]
     },
     "HyperHdrOutputEnabled": {

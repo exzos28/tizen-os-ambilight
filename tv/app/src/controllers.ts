@@ -1,4 +1,4 @@
-// The ESP32 controllers the service discovered, as seen over their HTTP API. The launcher
+// The WLED controller the service drives; its settings are read from the TV service (ESP32 API shape). The launcher
 // reads /status, /metrics and /config once per controller (and again after a failed write),
 // then /metrics on every status poll while a screen is shown. /config is read again when the
 // metrics' config_rev changes, i.e. when a setting was saved — by another client (the

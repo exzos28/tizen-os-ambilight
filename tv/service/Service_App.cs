@@ -13,11 +13,13 @@ using static System.FormattableString;
 
 namespace Service
 {
-    class App : ServiceApplication, ICommandTarget
+    class App : ServiceApplication, ICommandTarget, IControllerTarget
     {
         private Discovery _discovery;
         // Swapped by ApplyOutputs (main thread), read by OnFrame (capture thread).
-        private volatile Esp32Output _esp32;
+        private volatile WledOutput _wled;
+        private WledFinder _wledFinder;
+        private LightSettings _lights;   // in effect; main thread only
         private volatile HyperHdrOutput _hyperHdr;
         private OutputConfig _config;   // in effect; main thread only
         // Swapped by set-capture (main thread), read by the capture thread before every frame.
@@ -36,7 +38,7 @@ namespace Service
         #region Logging
 
         // Event log: HTTP POST to port 9000 of every discovered host. Only tools/server.py
-        // listens there; requests to ESP32s fail silently.
+        // listens there.
         private void SendLog(string eventName, string extra = null)
         {
             var json = $"{{\"event\":\"{eventName}\",\"app\":\"Service\",\"timestamp\":\"{DateTime.UtcNow.ToString("o", CultureInfo.InvariantCulture)}\"" +
@@ -66,7 +68,7 @@ namespace Service
             foreach (var json in pending) Post(hosts, json);
         }
 
-        // Only called once a host is known, so a TV with no ESP32 or tools/server.py on the
+        // Only called once a host is known, so a TV with no tools/server.py on the
         // network never creates the HttpClient (nor loads System.Net.Http). NoInlining keeps
         // the HTTP types out of the callers.
         [MethodImpl(MethodImplOptions.NoInlining)]
@@ -115,7 +117,7 @@ namespace Service
             // The delay saved with set-capture, otherwise this TV model's default.
             _captureSettings = CaptureSettings.Load(ReadModel(), SavedCapturePath);
 
-            // Discovery always runs, whatever the outputs: it finds ESP32s to stream to and
+            // Discovery always runs, whatever the outputs: it finds
             // tools/server.py instances to send the event log to. It never blocks capture.
             _discovery = new Discovery(hosts =>
             {
@@ -127,12 +129,16 @@ namespace Service
 
             // Queued until a log host is known (see SendLog), so these aren't lost.
             SendLog("Runtime", Invariant($"version={_version ?? "unknown"} dotnet={Environment.Version} serverGc={GCSettings.IsServerGC} gcLatency={_initialGcLatency}->{GCSettings.LatencyMode} culture={CultureInfo.CurrentCulture.Name} heap={GC.GetTotalMemory(false)}"));
+            // The lighting settings (layout, brightness, style…) and the WLED controller they drive.
+            _lights = LightSettings.Load(LightsPath, (e, d) => SendLog(e, d));
+            _wledFinder = new WledFinder((e, d) => SendLog(e, d));
+            _wledFinder.Start(_lights.WledHost);
             ApplyOutputs(config);
             LogCaptureSettings(_captureSettings);
 
             // The launcher's status panel asks here whether capture and the outputs work, and
             // sends its commands (pause / resume / rediscover / set-outputs).
-            _statusPort = StatusPort.TryStart(BuildStatusJson, this, (e, d) => SendLog(e, d));
+            _statusPort = StatusPort.TryStart(BuildStatusJson, this, this, (e, d) => SendLog(e, d));
 
             // First run after 2 s. Right after the TV boots the video processor often isn't ready
             // yet, so failures are retried quickly at first (1, 2, 3, 5, 10 s), then every 30 s.
@@ -173,10 +179,10 @@ namespace Service
         // Reply for the launcher's status panel (StatusPort). Runs on the main thread.
         private string BuildStatusJson()
         {
-            var esp32 = _esp32;
+            var wled = _wled;
             var hyperHdr = _hyperHdr;
             return StatusJson.Build(w => StatusJson.WriteService(w, _version, _captureStatus,
-                esp32 != null ? (Action<Utf8JsonWriter>)esp32.WriteStatus : null,
+                wled != null ? (Action<Utf8JsonWriter>)wled.WriteStatus : null,
                 hyperHdr != null ? (Action<Utf8JsonWriter>)hyperHdr.WriteStatus : null,
                 _config, _captureSettings));
         }
@@ -185,7 +191,7 @@ namespace Service
         // swapped by set-outputs meanwhile (main thread), hence one read of each field.
         private void OnFrame(EdgeFrame frame)
         {
-            _esp32?.Send(frame);        // UDP, non-blocking
+            _wled?.Offer(frame);        // mailbox; processed and sent on the WLED thread
             _hyperHdr?.Offer(frame);    // mailbox; sent on the HyperHDR thread
         }
 
@@ -203,12 +209,18 @@ namespace Service
         {
             Action<string, string> log = (e, d) => SendLog(e, d);
 
-            if (next.Esp32Enabled && _esp32 == null) _esp32 = new Esp32Output(_discovery, log);
-            else if (!next.Esp32Enabled && _esp32 != null)
+            // "esp32" in the outputs is the LED controller output, now a WLED controller.
+            if (next.Esp32Enabled && _wled == null)
             {
-                var old = _esp32;
-                _esp32 = null;
-                old.Dispose();   // instant; a frame being sent right now is dropped
+                var started = new WledOutput(_wledFinder, _lights, log);
+                started.Start();
+                _wled = started;
+            }
+            else if (!next.Esp32Enabled && _wled != null)
+            {
+                var old = _wled;
+                _wled = null;
+                Task.Run(() => old.Dispose());   // waits for its thread; not on the main thread
             }
 
             var oldHyperHdr = _hyperHdr;
@@ -238,7 +250,7 @@ namespace Service
 
             _config = next;
             var hyperHdr = _hyperHdr;
-            SendLog("Config", $"source={(next.Source == OutputSource.Saved ? "saved" : "package")} esp32={next.Esp32Enabled} hyperhdr={(hyperHdr != null ? hyperHdr.Endpoint : "off")}");
+            SendLog("Config", $"source={(next.Source == OutputSource.Saved ? "saved" : "package")} wled={next.Esp32Enabled} hyperhdr={(hyperHdr != null ? hyperHdr.Endpoint : "off")}");
             foreach (var warning in next.Warnings) SendLog("ConfigWarning", warning);
         }
 
@@ -278,12 +290,67 @@ namespace Service
 
         #endregion
 
+        #region Lighting settings (ControllerApi)
+
+        private string LightsPath => Path.Combine(DirectoryInfo.Data, Config.LightsFile);
+
+        LightSettings IControllerTarget.Lights => _lights;
+
+        // Saved first: if that fails nothing changes.
+        void IControllerTarget.SetLights(LightSettings next)
+        {
+            next.Save(LightsPath);
+            _lights = next;
+            _wled?.SetSettings(next);
+            _wledFinder.SetConfigured(next.WledHost);
+            if (_wled == null) _configRevWhileOff++;
+        }
+
+        private int _configRevWhileOff;
+
+        void IControllerTarget.Identify() => _wled?.Identify();
+        void IControllerTarget.Preview(LightSettings layout) => _wled?.Preview(layout);
+
+        string IControllerTarget.ControllerName => _wledFinder.Found?.Name ?? "WLED";
+
+        // Esp32Status, of the WLED controller.
+        void IControllerTarget.WriteControllerStatus(Utf8JsonWriter w)
+        {
+            var found = _wledFinder.Found;
+            w.WriteStartObject();
+            w.WriteString("version", found?.Version ?? "");
+            w.WriteString("ip", found?.Host ?? "");
+            w.WriteString("mode", "STA");
+            w.WriteString("ssid", "");
+            w.WriteNumber("rssi", found?.Rssi ?? 0);
+            w.WriteBoolean("connected", found != null);
+            w.WriteString("gateway", "0.0.0.0");
+            w.WriteEndObject();
+        }
+
+        void IControllerTarget.WriteControllerMetrics(Utf8JsonWriter w)
+        {
+            var wled = _wled;
+            if (wled != null) { wled.WriteMetrics(w); return; }
+            w.WriteStartObject();
+            foreach (var k in new[] { "heap_free", "heap_total", "heap_min", "uptime_s", "cpu_mhz", "power_w", "frames_rx", "last_frame_ms" }) w.WriteNumber(k, 0);
+            w.WriteBoolean("power_limited", false);
+            w.WriteNumber("config_rev", _configRevWhileOff);
+            w.WriteEndObject();
+        }
+
+        #endregion
+
         #region Commands and app control
 
         // Launcher commands (StatusPort → ServiceCommands), on the main thread.
         void ICommandTarget.Pause() => (_capture ?? throw new InvalidOperationException("capture is not set up")).Pause();
         void ICommandTarget.Resume() => (_capture ?? throw new InvalidOperationException("capture is not set up")).Restart();
-        void ICommandTarget.Rediscover() => (_discovery ?? throw new InvalidOperationException("discovery is not running")).TriggerNow();
+        void ICommandTarget.Rediscover()
+        {
+            (_discovery ?? throw new InvalidOperationException("discovery is not running")).TriggerNow();
+            _wledFinder?.TriggerNow();
+        }
 
         protected override void OnAppControlReceived(AppControlReceivedEventArgs e)
         {
@@ -299,6 +366,7 @@ namespace Service
                 // probe for hosts (e.g. a new controller or server.py), reconnect HyperHDR, and
                 // re-initialise capture so it re-reads the hardware condition. Also ends a pause.
                 _discovery?.TriggerNow();
+                _wledFinder?.TriggerNow();
                 _hyperHdr?.ReconnectNow();
                 _capture?.Restart();
             }
@@ -309,7 +377,8 @@ namespace Service
             _capture?.Dispose();
             _statusPort?.Dispose();
             _hyperHdr?.Dispose();
-            _esp32?.Dispose();
+            _wled?.Dispose();
+            _wledFinder?.Dispose();
             _discovery?.Dispose();
             base.OnTerminate();
         }

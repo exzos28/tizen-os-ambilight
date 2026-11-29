@@ -83,7 +83,7 @@ export function captureRow(link: ServiceLink, compact: boolean): Row {
 }
 
 export function controllerTitle(i: number, count: number) {
-  return count > 1 ? `LED controller ${i + 1}` : 'LED controller';
+  return count > 1 ? `WLED controller ${i + 1}` : 'WLED controller';
 }
 
 /**
@@ -91,7 +91,7 @@ export function controllerTitle(i: number, count: number) {
  * /metrics "sending" means the service handed frames to the network.
  */
 export function controllerRow(c: Controller, title: string, status: ServiceStatus | null, prev: ServiceStatus | null): Row {
-  const detail = `ESP32 · ${c.host}`;
+  const detail = `WLED · ${c.host}`;
   if (!c.present) return { title, detail: `Searching · last seen ${ago(Date.now() - c.lastSeenAt)}`, value: 'Not found', tone: 'warn' };
   if (unreachable(c)) return { title, detail, value: 'Not answering', tone: 'warn' };
   if (!c.config) return { title, detail, value: 'Connecting', tone: 'off' };
@@ -124,7 +124,7 @@ export function hyperHdrRow(link: ServiceLink): Row {
   return { title, detail: h.lastError ? `${h.endpoint} · ${h.lastError}` : h.endpoint, value: 'Not connected', tone: 'bad' };
 }
 
-const CONTROLLER_HINTS = ['Is the controller powered?', 'Same Wi-Fi as the TV?', 'Hotspot “ambilight-setup” visible on a phone?'];
+const CONTROLLER_HINTS = ['Is the WLED controller powered?', 'Same network as the TV?', 'Its IP address typed in Outputs?'];
 
 /** Everything that needs the user's attention, most important first. */
 export function problems(link: ServiceLink, controllers: Controller[]): Problem[] {
@@ -171,23 +171,23 @@ export function problems(link: ServiceLink, controllers: Controller[]): Problem[
       out.push(lost
         ? {
           tone: 'warn', action: 'search', controller: true, hints: CONTROLLER_HINTS,
-          title: 'The LED controller stopped answering',
-          text: `Last seen ${ago(Date.now() - lost.lastSeenAt)} at ${lost.host}. ${live(c) ? 'The screen is still captured; the colors have nowhere to go. ' : ''}The TV keeps searching every 10 s.`,
+          title: 'The WLED controller stopped answering',
+          text: `Last seen ${ago(Date.now() - lost.lastSeenAt)} at ${lost.host}. ${live(c) ? 'The screen is still captured; the colors have nowhere to go. ' : ''}The TV keeps searching.`,
         }
         : {
           tone: 'warn', action: 'search', hints: CONTROLLER_HINTS,
-          title: 'No LED controller found',
-          text: 'The TV looks for controllers on the local network and keeps searching every 10 s.',
+          title: 'No WLED controller found',
+          text: 'The TV scans the local network for WLED and keeps searching. You can type its IP address in Outputs.',
         });
     } else {
       for (const x of present) {
         if (!unreachable(x)) continue;
         out.push({
           tone: 'warn', action: 'search', controller: true,
-          title: `The LED controller at ${x.host} does not answer`,
+          title: `The WLED controller at ${x.host} does not answer`,
           text: x.lastOkAt
-            ? `It stopped answering ${ago(Date.now() - x.lastOkAt)}. The TV still sends it the colors, but brightness and mode can't be changed.`
-            : 'The TV found it on the network, but it does not answer the app. Update the controller firmware if it is older than this app.',
+            ? `The TV service stopped answering ${ago(Date.now() - x.lastOkAt)}, so the settings can't be changed right now.`
+            : 'The TV service does not answer the settings requests. Restart the TV if this stays.',
           detail: x.error,
         });
       }

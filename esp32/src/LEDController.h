@@ -5,7 +5,7 @@
 #include "LightOutput.h"
 #include "generated/ProtocolLimits.h"
 
-constexpr uint8_t  LED_PIN  = 23;
+constexpr uint8_t  LED_PIN  =32;
 constexpr uint16_t MAX_LEDS = protocol::ESP32_MAX_LEDS;
 constexpr uint8_t  MAX_LEDS_PER_SIDE = protocol::ESP32_MAX_LEDS_PER_SIDE;
 static_assert(MAX_LEDS == protocol::NUM_LEDS_MAX, "num_leds range must match the LED buffer");

@@ -9,13 +9,17 @@
   color: var(--ui-text);
   min-width: 0;
 }
-.ui-card.focused,
+.ui-card.focused {
+  background: var(--ui-panel-focus);
+  box-shadow: inset 0 0 0 var(--ui-focus-width) var(--ui-focus-color);
+}
+/* :focus-visible in its own rule: Chromium 85 (Tizen 6.5) drops a list with it. */
 .ui-card:focus-visible {
   background: var(--ui-panel-focus);
-  outline: var(--ui-focus-width) solid var(--ui-focus-color);
-  outline-offset: -1px;
+  outline: none;
+  box-shadow: inset 0 0 0 var(--ui-focus-width) var(--ui-focus-color);
 }
-.ui-card.adjusting { outline-color: #fff; }
+.ui-card.focused.adjusting { box-shadow: inset 0 0 0 var(--ui-focus-width) #fff; }
 .ui-card-warn { background: var(--ui-warn-bg); border-color: var(--ui-warn-line); }
 .ui-card-bad { background: var(--ui-bad-bg); border-color: var(--ui-bad-line); }
 

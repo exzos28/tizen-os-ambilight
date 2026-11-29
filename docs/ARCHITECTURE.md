@@ -177,7 +177,7 @@ avoids memory it doesn't need:
 
 Preact + TypeScript web app. The source is `tv/app/`; Vite (`npm run build` there) builds it into `tv/ui`, next to
 the tracked `config.xml`: one classic deferred script and one stylesheet (`assets/app.js`,
-`assets/app.css`) for Chromium M94, the web engine of Tizen 7.0 (2023 TVs), the oldest
+`assets/app.css`) for Chromium M85, the web engine of Tizen 6.5 (2022 TVs), the oldest
 supported. `preact` is the only runtime dependency besides two packages linked with `file:`
 (no dependencies of their own): [`@ambilight/protocol`](../protocol/README.md#using-ambilightprotocol)
 (`packages/protocol`): the wire types, ESP32 setting limits, constants (port names, app IDs),

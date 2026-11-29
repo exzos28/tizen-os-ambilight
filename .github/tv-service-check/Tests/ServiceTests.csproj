@@ -18,9 +18,14 @@
 
   <ItemGroup>
     <Compile Include="Program.cs" />
+    <Compile Include="WledTests.cs" />
     <Compile Include="../../../tv/service/Config.cs" />
     <Compile Include="../../../tv/service/Discovery.cs" />
-    <Compile Include="../../../tv/service/Esp32Output.cs" />
+    <Compile Include="../../../tv/service/LedPipeline.cs" />
+    <Compile Include="../../../tv/service/LightSettings.cs" />
+    <Compile Include="../../../tv/service/ControllerApi.cs" />
+    <Compile Include="../../../tv/service/WledFinder.cs" />
+    <Compile Include="../../../tv/service/WledOutput.cs" />
     <Compile Include="../../../tv/service/EdgeFrame.cs" />
     <Compile Include="../../../tv/service/EdgeImage.cs" />
     <Compile Include="../../../tv/service/HyperHdrProtocol.cs" />

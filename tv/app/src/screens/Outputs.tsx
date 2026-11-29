@@ -1,12 +1,13 @@
-// Outputs: where the screen colors go. Two independent outputs with their own switch: the ESP32
-// controllers the service discovers (UDP) and a HyperHDR server (TCP, host / port / priority).
+// Outputs: where the screen colors go. Two independent outputs with their own switch: the WLED
+// controller the service drives (DDP; found on the network or at a typed address) and a HyperHDR
+// server (TCP, host / port / priority).
 // Switches, "Apply and test" and the setup wizard send set-outputs; the service applies it
 // live and saves it on the TV. "Run setup again" opens the wizard over this screen.
 
 import '@ambilight/ui/tokens.css';
 import { useEffect, useState } from 'preact/hooks';
 import { BlinkIcon, Button, CheckIcon, ChipIcon, KeyHint, RefreshIcon, StatusDot, StatusPill, Switch } from '@ambilight/ui';
-import type { OutputsStatus, ServiceOutputs } from '@ambilight/protocol';
+import type { OutputsStatus, ServiceOutputs, WledFound } from '@ambilight/protocol';
 import { Footer } from '../components/Footer';
 import { type Controller, unreachable } from '../controllers';
 import type { ServiceLink } from '../data';
@@ -38,7 +39,7 @@ type Where = 'esp' | 'hdr' | 'blink';
 
 const OK_HINT: Record<string, string> = {
   'run-setup': 'Run setup', 'esp-switch': 'On / off', 'hdr-switch': 'On / off',
-  'esp-blink': 'Blink', 'esp-search': 'Search', 'hdr-test': 'Test',
+  'esp-blink': 'Blink', 'esp-search': 'Search', 'hdr-test': 'Test', 'wled-host': 'Edit', 'wled-seg': 'On / off', 'esp-ctrl': 'Use this one', 'esp-found': 'Use this one',
 };
 
 export function Outputs(p: ScreenProps) {
@@ -55,6 +56,14 @@ export function Outputs(p: ScreenProps) {
   const [testUntil, setTestUntil] = useState(0);
   const [feedback, setFeedback] = useState<{ id: string; text: string } | null>(null);
   const lastReplyAt = useLastReply(link);
+  // The WLED address from the lighting settings ("" = found automatically); null = not read yet.
+  const [wledHost, setWledHost] = useState<string | null>(null);
+  const [wledEdit, setWledEdit] = useState<{ value: string; before: string } | null>(null);
+  // Only WLED's first segment is switched on and off; null = not read yet.
+  const [firstSeg, setFirstSeg] = useState<boolean | null>(null);
+  useEffect(() => {
+    p.backend.esp32('').getConfig().then((c) => { setWledHost(c.wled_host ?? ''); setFirstSeg(!!c.wled_first_segment); }, () => {});
+  }, [link.kind]);
 
   // The draft follows the settings in effect until the user changes a field.
   const saved = outputs?.hyperhdr ?? null;
@@ -73,26 +82,41 @@ export function Outputs(p: ScreenProps) {
 
   // ---------------------------------------------------------------- focus grid
   // Left column: the ESP32 card; right column: HyperHDR. ◀ from the left column → rail.
+  const esp = status?.esp32;
+  const listed = !esp?.enabled ? [] : controllers.filter((c) => c.present === esp.hosts.length > 0);
+  const shownControllers = listed.slice(0, 4);
+  // Other WLED controllers the service's scan found on the network: OK drives that one instead.
+  const others: WledFound[] = !esp?.enabled ? [] : (esp.found ?? []).filter((x) => !listed.some((c) => c.host === x.host));
+  const shownOthers = others.slice(0, Math.max(0, 6 - shownControllers.length));
   const grid: FocusGrid = [
     [{ id: 'run-setup', col: 2 }],
     [{ id: 'esp-switch', col: 0 }, { id: 'hdr-switch', col: 2 }],
   ];
   if (espOn) {
+    shownControllers.forEach((_c, i) => grid.push([{ id: `esp-ctrl-${i}`, col: 0, nav: { right: 'hdr-host' } }]));
+    shownOthers.forEach((_c, i) => grid.push([{ id: `esp-found-${i}`, col: 0, nav: { right: 'hdr-host' } }]));
     grid.push([
-      { id: 'esp-blink', col: 0, nav: { down: 'esp-blink' } },
-      { id: 'esp-search', col: 1, nav: { down: 'esp-search' } },
+      { id: 'esp-blink', col: 0 },
+      { id: 'esp-search', col: 1 },
       { id: 'hdr-host', col: 2 },
     ]);
+    grid.push([{ id: 'wled-host', col: 0, nav: { right: 'hdr-port' } }]);
+    grid.push([{ id: 'wled-seg', col: 0, nav: { right: 'hdr-priority' } }]);
   } else {
     grid.push([{ id: 'hdr-host', col: 2, nav: { left: 'esp-switch' } }]);
   }
-  const back = espOn ? 'esp-search' : 'esp-switch';
+  const back = espOn ? 'wled-host' : 'esp-switch';
   grid.push([{ id: 'hdr-port', col: 2, nav: { left: back } }]);
-  grid.push([{ id: 'hdr-priority', col: 2, nav: { left: back } }]);
+  grid.push([{ id: 'hdr-priority', col: 2, nav: { left: espOn ? 'wled-seg' : back } }]);
   grid.push([{ id: 'hdr-test', col: 2, nav: { left: back } }]);
   const ids = grid.flat().map((it) => it.id);
   const current = ids.includes(focus) ? focus : 'esp-switch';
   useEffect(() => { if (current !== focus) setFocus(current); }, [current]);
+  // Keep the focused item on screen: the cards scroll when their content is taller than it.
+  useEffect(() => {
+    if (!p.active) return;
+    document.querySelector('.outputs .focused')?.scrollIntoView({ block: 'nearest' });
+  }, [current, p.active]);
 
   // ---------------------------------------------------------------- actions
   const apply = async (where: Where, label: string, next: ServiceOutputs) => {
@@ -148,6 +172,26 @@ export function Outputs(p: ScreenProps) {
     if (!r.ok) setError({ where: 'esp', text: r.error ?? 'The search did not start' });
   };
 
+  // Saved when the field is left with OK or ▲▼; "" searches the network again.
+  const endWledEdit = async (how: EditEnd) => {
+    if (!wledEdit) return;
+    const value = wledEdit.value.trim();
+    setWledEdit(null);
+    if (how === 'cancel' || value === (wledHost ?? '')) return;
+    setError(null);
+    try {
+      await p.backend.esp32('').saveLeds({ wled_host: value });
+      setWledHost(value);
+      setFeedback({ id: 'esp-search', text: value ? 'Connecting…' : 'Searching…' });
+    } catch (e) {
+      setError({ where: 'esp', text: e instanceof Error ? e.message : String(e) });
+    }
+    if (how === 'up' || how === 'down') {
+      const next = step(grid, 'wled-host', how);
+      if (next && next !== EDGE_LEFT) setFocus(next);
+    }
+  };
+
   const startEdit = (id: FieldId) => {
     if (!shown) return;
     if (!draft) setDraft(shown);
@@ -164,13 +208,42 @@ export function Outputs(p: ScreenProps) {
     }
   };
 
+  const toggleFirstSeg = async () => {
+    if (firstSeg === null) return;
+    const next = !firstSeg;
+    setError(null);
+    try {
+      await p.backend.esp32('').saveLeds({ wled_first_segment: next });
+      setFirstSeg(next);
+    } catch (e) {
+      setError({ where: 'esp', text: e instanceof Error ? e.message : String(e) });
+    }
+  };
+
+  // OK on a found controller: drive that one from now on (its address is saved as wled_host).
+  const useController = async (host: string, where = 'esp-ctrl') => {
+    if (host === wledHost) { setFeedback({ id: where, text: 'Already in use' }); return; }
+    setError(null);
+    try {
+      await p.backend.esp32('').saveLeds({ wled_host: host });
+      setWledHost(host);
+      setFeedback({ id: where, text: where === 'esp-found' ? 'Connecting…' : 'In use' });
+    } catch (e) {
+      setError({ where: 'esp', text: e instanceof Error ? e.message : String(e) });
+    }
+  };
+
   const ok = (id: string) => {
+    if (id.startsWith('esp-found-')) { const c = shownOthers[+id.slice(10)]; if (c) useController(c.host, 'esp-found'); return; }
+    if (id.startsWith('esp-ctrl-')) { const c = shownControllers[+id.slice(9)]; if (c) useController(c.host); return; }
     if (id === 'run-setup') { setSetupOpen(true); return; }
     if (id === 'esp-switch') toggleEsp();
     else if (id === 'hdr-switch') toggleHdr();
     else if (id === 'esp-blink') blink();
     else if (id === 'esp-search') search();
     else if (id === 'hdr-test') test();
+    else if (id === 'wled-seg') toggleFirstSeg();
+    else if (id === 'wled-host') setWledEdit({ value: wledHost ?? '', before: wledHost ?? '' });
     else if (id.startsWith('hdr-')) startEdit(id.slice(4) as FieldId);
   };
 
@@ -180,7 +253,7 @@ export function Outputs(p: ScreenProps) {
 
   p.bindKeys((key) => {
     // While a field is edited its input gets the keys; this only sees what it lets through.
-    if (editing) return true;
+    if (editing || wledEdit) return true;
     if (key === 'ok') { ok(current); return true; }
     if (key === 'back') return false;
     const next = step(grid, current, key);
@@ -192,13 +265,13 @@ export function Outputs(p: ScreenProps) {
   const f = (id: string) => p.active && current === id;
 
   // ---------------------------------------------------------------- view
-  const esp = status?.esp32;
-  const listed = !esp?.enabled ? [] : controllers.filter((c) => c.present === esp.hosts.length > 0);
   const compact = listed.length > 1;
+  const manual = !!wledHost;
   const espSub = !status ? 'The Ambilight service is not running'
-    : !espOn ? 'Off · nothing is sent to the controllers'
-      : !listed.length ? 'Found automatically · searching the network'
-        : `Found automatically · ${listed.filter((c) => c.present).length} on this network`;
+    : !espOn ? 'Off · nothing is sent to WLED'
+      : manual ? `At ${wledHost} · set below`
+        : !listed.length ? 'Found automatically · searching the network'
+          : 'Found automatically on this network';
 
   const conn = connectionLine(link, lastReplyAt, watching);
   const testLabel = busy === 'hdr-test' ? 'Applying…' : !hdrOn ? 'Turn on and test' : dirty ? 'Apply and test' : 'Test connection';
@@ -221,7 +294,7 @@ export function Outputs(p: ScreenProps) {
           <div class="out-card-head">
             <span class="out-icon"><ChipIcon size={34} /></span>
             <div class="out-card-titles">
-              <h2 id="out-esp">LED controllers (ESP32)</h2>
+              <h2 id="out-esp">WLED controller</h2>
               <span class="out-card-sub">{espSub}</span>
             </div>
             <div class={`out-switch${f('esp-switch') ? ' focused' : ''}`} role="switch" aria-checked={espOn} aria-labelledby="out-esp">
@@ -233,14 +306,19 @@ export function Outputs(p: ScreenProps) {
           {espOn ? (
             <>
               <ul class="out-controllers" aria-label="Found controllers">
-                {listed.length ? listed.slice(0, 4).map((c, i) => (
-                  <ControllerItem key={c.host} c={c} title={controllerTitle(i, listed.length)} compact={compact} link={link} />
+                {listed.length ? shownControllers.map((c, i) => (
+                  <ControllerItem key={c.host} c={c} title={controllerTitle(i, listed.length)} compact={compact} link={link}
+                    focused={f(`esp-ctrl-${i}`)} pinned={c.host === wledHost} note={f(`esp-ctrl-${i}`) && feedback?.id === 'esp-ctrl' ? feedback.text : null} />
                 )) : (
                   <li class="out-controller out-empty">
                     <span class="out-empty-title">No controller found yet</span>
-                    <span class="out-card-sub">The TV keeps searching every 10 s.</span>
+                    <span class="out-card-sub">{manual ? `${wledHost} does not answer as WLED.` : 'The TV keeps scanning the network.'}</span>
                   </li>
                 )}
+                {shownOthers.map((x, i) => (
+                  <FoundItem key={x.host} x={x} focused={f(`esp-found-${i}`)}
+                    note={f(`esp-found-${i}`) && feedback?.id === 'esp-found' ? feedback.text : null} />
+                ))}
               </ul>
               <div class="out-buttons">
                 <Button block focused={f('esp-blink')} icon={<BlinkIcon size={24} />} tabIndex={-1}>
@@ -251,19 +329,39 @@ export function Outputs(p: ScreenProps) {
                 </Button>
               </div>
               {error?.where === 'blink' && <p class="out-error" role="alert">{error.text}</p>}
+              <div class="out-fields">
+                <Field
+                  id="wled-host"
+                  label="Address"
+                  hint="WLED's IP address · leave empty to search"
+                  value={wledEdit ? wledEdit.value : wledHost ?? ''}
+                  pending={!!wledEdit && wledEdit.value.trim() !== (wledHost ?? '')}
+                  focused={f('wled-host')}
+                  editing={!!wledEdit}
+                  onInput={(v) => setWledEdit((cur) => (cur ? { ...cur, value: v } : cur))}
+                  onEnd={endWledEdit}
+                />
+              </div>
+              <div class={`out-option${f('wled-seg') ? ' focused' : ''}`} role="switch" aria-checked={!!firstSeg} aria-labelledby="out-wled-seg">
+                <div class="out-card-titles">
+                  <span id="out-wled-seg" class="out-option-title">Only use first WLED segment</span>
+                  <span class="out-card-sub">TV on / off switches only segment 0, not the whole controller</span>
+                </div>
+                <Switch on={!!firstSeg} accent />
+              </div>
             </>
           ) : (
             <div class="out-off">
               <span class="out-empty-title">Switched off</span>
-              <span class="out-card-sub">The TV sends no colors to the controllers. Switch it on to use the strip behind the TV.</span>
+              <span class="out-card-sub">The TV sends no colors to WLED. Switch it on to use the strip behind the TV.</span>
             </div>
           )}
 
           <div class="out-help">
-            <h3>A controller is missing?</h3>
-            <p>It must be on the same Wi-Fi as the TV. A new one opens the hotspot “ambilight-setup” for a phone. New controllers appear within 30 s.</p>
+            <h3>WLED is not found?</h3>
+            <p>It must be on the same network as the TV. Set it up with the WLED app first, then type its IP address above if the search does not find it. The LED layout is set on the TV (Layout), not in WLED.</p>
           </div>
-          <p class="out-note">Switched off, nothing goes to the controllers and Home never reports a missing one.</p>
+          <p class="out-note">Switched off, nothing goes to WLED and Home never reports a missing one.</p>
         </section>
 
         <section class="out-card" aria-labelledby="out-hdr">
@@ -311,7 +409,7 @@ export function Outputs(p: ScreenProps) {
       </div>
 
       <Footer>
-        {editing ? (
+        {editing || wledEdit ? (
           <>
             <KeyHint k="OK">Done</KeyHint>
             <KeyHint k="↩">Cancel</KeyHint>
@@ -319,7 +417,7 @@ export function Outputs(p: ScreenProps) {
           </>
         ) : (
           <>
-            <KeyHint k="OK">{OK_HINT[current] ?? 'Edit'}</KeyHint>
+            <KeyHint k="OK">{OK_HINT[current.startsWith('esp-ctrl-') ? 'esp-ctrl' : current] ?? 'Edit'}</KeyHint>
             <KeyHint k="▲▼">Move</KeyHint>
             <KeyHint k="◀▶">Other output</KeyHint>
             <KeyHint k="↩">Back</KeyHint>
@@ -331,28 +429,46 @@ export function Outputs(p: ScreenProps) {
   );
 }
 
-function ControllerItem({ c, title, compact, link }: { c: Controller; title: string; compact: boolean; link: ServiceLink }) {
+function ControllerItem({ c, title, compact, link, focused, pinned, note }: {
+  c: Controller; title: string; compact: boolean; link: ServiceLink; focused: boolean; pinned: boolean; note: string | null;
+}) {
   const status = link.kind === 'up' ? link.status : null;
   const row = controllerRow(c, title, status, null);
   const value = row.value === 'Streaming' && status ? `Streaming · ${Math.round(+fps(status.capture))} fps` : row.value;
-  const kind = c.config ? `ESP32 · ${c.config.num_leds} LEDs` : 'ESP32';
+  const kind = c.config ? `WLED · ${c.config.num_leds} LEDs` : 'WLED';
   const rssi = c.status?.connected ? c.status.rssi : null;
   return (
-    <li class={`out-controller${compact ? ' compact' : ''}`}>
+    <li class={`out-controller${compact ? ' compact' : ''}${focused ? ' focused' : ''}`} aria-current={pinned || undefined}>
       <div class="out-controller-head">
         <div class="out-card-titles">
           <span class="out-controller-name">{title}</span>
           <span class="out-card-sub">{compact ? `${kind} · ${c.host}` : kind}</span>
         </div>
-        <StatusPill tone={row.tone}>{value}</StatusPill>
+        <StatusPill tone={row.tone}>{note ?? (pinned ? `${value} · in use` : value)}</StatusPill>
       </div>
       {!compact && (
         <dl class="out-facts">
           <div><dt>Address</dt><dd class="ui-num">{c.host}</dd></div>
           <div><dt>Wi-Fi</dt><dd class="ui-num">{rssi == null ? '—' : <>{`${rssi} dBm`.replace('-', '−')}<Bars rssi={rssi} /></>}</dd></div>
-          <div><dt>Firmware</dt><dd class="ui-num">{c.status?.version ? `v${c.status.version}` : '—'}</dd></div>
+          <div><dt>WLED</dt><dd class="ui-num">{c.status?.version ? `v${c.status.version}` : '—'}</dd></div>
         </dl>
       )}
+    </li>
+  );
+}
+
+// A WLED controller on the network that the TV does not drive. OK switches to it.
+function FoundItem({ x, focused, note }: { x: WledFound; focused: boolean; note: string | null }) {
+  const sub = [x.version ? `WLED v${x.version}` : 'WLED', x.leds ? `${x.leds} LEDs` : null, x.host].filter(Boolean).join(' · ');
+  return (
+    <li class={`out-controller compact${focused ? ' focused' : ''}`}>
+      <div class="out-controller-head">
+        <div class="out-card-titles">
+          <span class="out-controller-name">{x.name || x.host}</span>
+          <span class="out-card-sub">{sub}</span>
+        </div>
+        <StatusPill tone="off">{note ?? (focused ? 'OK to use this one' : 'Not in use')}</StatusPill>
+      </div>
     </li>
   );
 }

@@ -191,6 +191,60 @@ export interface Esp32Config {
    */
   smoothing_ms?: number
   /**
+   * TV service only (WLED): the WLED controller's IPv4 address, or empty to find one on the
+   * network. The ESP32 firmware has no such setting.
+   *
+   * @default ""
+   */
+  wled_host?: string
+  /**
+   * TV service only (WLED): true = when the lighting goes dark (TV off, lighting off) the TV
+   * switches only WLED's first segment (id 0) off and on again, instead of the whole controller.
+   * Colors are sent the same either way. The ESP32 firmware has no such setting.
+   *
+   * @default false
+   */
+  wled_first_segment?: boolean
+  /**
+   * TV service only (WLED): multiplies the brightness, up to 10×. Colors keep their hue: a color
+   * that would clip is scaled to its brightest channel. The ESP32 firmware has no such setting.
+   *
+   * @minimum 1
+   * @maximum 10
+   * @default 1
+   */
+  brightness_boost?: number
+  /**
+   * TV service only (WLED): stretches every smoothing time constant, the quick paths for big
+   * changes and scene cuts included, so the LEDs change more calmly. 1 = as the firmware. The
+   * ESP32 firmware has no such setting.
+   *
+   * @minimum 1
+   * @maximum 5
+   * @default 1
+   */
+  damping?: number
+  /**
+   * TV service only (WLED): 0 = the firmware's smoothing (quick paths for big changes and scene
+   * cuts), 1 = HyperHDR's hybrid spring (stiffness 150, damping 26, smoothing factor 0.3), every
+   * change at the same pace. The ESP32 firmware has no such setting.
+   *
+   * @minimum 0
+   * @maximum 1
+   * @default 0
+   */
+  smoothing_style?: number
+  /**
+   * TV service only (WLED): an LED goes dark when the brightest channel it would be sent (after
+   * gamma, white balance, brightness and boost, 0–255) is below this, and lights again at this +
+   * 2. 0 = never cut. The ESP32 firmware has no such setting (it cuts at a fixed luma 2/4).
+   *
+   * @minimum 0
+   * @maximum 30
+   * @default 1
+   */
+  dark_threshold?: number
+  /**
    * White balance, red channel scale (255 = unchanged).
    *
    * @minimum 0
@@ -400,6 +454,60 @@ export interface SaveLedsRequest {
    * @unit ms
    */
   smoothing_ms?: number
+  /**
+   * TV service only (WLED): the WLED controller's IPv4 address, or empty to find one on the
+   * network. The ESP32 firmware has no such setting.
+   *
+   * @default ""
+   */
+  wled_host?: string
+  /**
+   * TV service only (WLED): true = when the lighting goes dark (TV off, lighting off) the TV
+   * switches only WLED's first segment (id 0) off and on again, instead of the whole controller.
+   * Colors are sent the same either way. The ESP32 firmware has no such setting.
+   *
+   * @default false
+   */
+  wled_first_segment?: boolean
+  /**
+   * TV service only (WLED): multiplies the brightness, up to 10×. Colors keep their hue: a color
+   * that would clip is scaled to its brightest channel. The ESP32 firmware has no such setting.
+   *
+   * @minimum 1
+   * @maximum 10
+   * @default 1
+   */
+  brightness_boost?: number
+  /**
+   * TV service only (WLED): stretches every smoothing time constant, the quick paths for big
+   * changes and scene cuts included, so the LEDs change more calmly. 1 = as the firmware. The
+   * ESP32 firmware has no such setting.
+   *
+   * @minimum 1
+   * @maximum 5
+   * @default 1
+   */
+  damping?: number
+  /**
+   * TV service only (WLED): 0 = the firmware's smoothing (quick paths for big changes and scene
+   * cuts), 1 = HyperHDR's hybrid spring (stiffness 150, damping 26, smoothing factor 0.3), every
+   * change at the same pace. The ESP32 firmware has no such setting.
+   *
+   * @minimum 0
+   * @maximum 1
+   * @default 0
+   */
+  smoothing_style?: number
+  /**
+   * TV service only (WLED): an LED goes dark when the brightest channel it would be sent (after
+   * gamma, white balance, brightness and boost, 0–255) is below this, and lights again at this +
+   * 2. 0 = never cut. The ESP32 firmware has no such setting (it cuts at a fixed luma 2/4).
+   *
+   * @minimum 0
+   * @maximum 30
+   * @default 1
+   */
+  dark_threshold?: number
   /**
    * White balance, red channel scale (255 = unchanged).
    *
@@ -835,7 +943,7 @@ export interface ServiceStatus {
    * Missing from services older than 1.4.0.
    */
   captureSettings?: CaptureSettingsStatus
-  /** UDP output to the discovered controllers. */
+  /** DDP output to the WLED controller (the key is still esp32 for compatibility). */
   esp32: Esp32OutputStatus
   /** TCP output to HyperHDR. */
   hyperhdr: HyperHdrOutputStatus
@@ -1100,10 +1208,44 @@ export interface OutputDisabled {
   enabled: false
 }
 
+export interface WledFound {
+  /** IPv4 address. */
+  host: string
+  /** WLED's device name. */
+  name: string
+  /** WLED firmware version. */
+  version: string
+  /**
+   * LED count configured in WLED.
+   *
+   * @minimum 0
+   */
+  leds: number
+}
+
 export interface Esp32OutputEnabled {
   enabled: true
-  /** Discovered hosts frames are sent to (ESP32s and tools/server.py). */
+  /** The WLED controller frames are sent to: one address, or none while it is being searched for. */
   hosts: string[]
+  /** The controller type driven. */
+  kind?: 'wled'
+  /** No controller found yet and the network is being scanned for one. */
+  searching?: boolean
+  /** The WLED controller's device name. */
+  name?: string
+  /** The WLED controller's firmware version. */
+  version?: string
+  /**
+   * LED count configured in WLED (LED Preferences). Should be at least the TV's layout total.
+   *
+   * @minimum 0
+   */
+  wledLeds?: number
+  /**
+   * Every WLED controller the last network scan found, lowest address first, the one in use
+   * included. Scanned every 2 minutes and on rediscover.
+   */
+  found?: WledFound[]
   /**
    * Frames handed to the network. UDP has no replies: sent, not necessarily received.
    *
@@ -1120,7 +1262,7 @@ export interface Esp32OutputEnabled {
   lastError: string | null
 }
 
-/** UDP output to the discovered controllers. */
+/** DDP output to the WLED controller (the key is still esp32 for compatibility). */
 export type Esp32OutputStatus = OutputDisabled | Esp32OutputEnabled
 
 export interface HyperHdrOutputEnabled {

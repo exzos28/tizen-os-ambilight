@@ -1,5 +1,5 @@
-// What the screens talk to. Two implementations: the real one on the TV (service.ts and the
-// @ambilight/protocol ESP32 client, see index.ts) and an in-memory mock for a desktop browser
+// What the screens talk to. Two implementations: the real one on the TV (service.ts; the
+// lighting settings are kept by the service, see index.ts) and an in-memory mock for a desktop browser
 // (mock.ts). Wire types come from @ambilight/protocol.
 
 import type { Esp32Client, ServiceCaptureSettings, ServiceCommand, ServiceCommandResult, ServiceOutputs, ServiceStatus } from '@ambilight/protocol';
@@ -29,17 +29,30 @@ export interface ServiceApi {
    * `delayMs: null` goes back to this TV's default. ok: false with the service's reason if invalid.
    */
   setCapture(capture: ServiceCaptureSettings): Promise<ServiceCommandResult>;
+  /**
+   * A lighting-settings request (tv/service/ControllerApi.cs): the ESP32 HTTP API's operations,
+   * answered by the TV service, which drives the WLED controller. Resolves with the reply's
+   * data; rejects with the service's reason.
+   */
+  controller(op: ControllerOp, body?: object): Promise<unknown>;
   /** Launches the service (AppControl command=start), the old launcher's *Start*. */
   start(): Promise<void>;
 }
 
-/** The ESP32 HTTP API endpoints the launcher uses. */
+export type ControllerOp =
+  | 'status' | 'config' | 'metrics' | 'save-leds' | 'save-mode' | 'save-power'
+  | 'save-calibration' | 'preview-calibration' | 'identify';
+
+/**
+ * The controller operations the launcher uses, in the ESP32 HTTP API's shape. They are answered
+ * by the TV service (which keeps the settings and drives WLED), not by the LED controller.
+ */
 export type Esp32Controller = Pick<
   Esp32Client,
   'getStatus' | 'getConfig' | 'getMetrics' | 'savePower' | 'saveLeds' | 'saveMode' | 'identify' | 'saveCalibration' | 'previewCalibration'
 >;
 
-/** The controller at `host` (an IPv4 address from status.esp32.hosts). */
+/** The controller at `host` (the WLED address from status.esp32.hosts). */
 export type Esp32Api = (host: string) => Esp32Controller;
 
 export interface PlatformApi {

@@ -1,4 +1,4 @@
-// First-run setup: "What lights do you have?" — an ESP32 strip, a HyperHDR server or both.
+// First-run setup: "What lights do you have?" — a WLED strip, a HyperHDR server or both.
 // The strip alone is sent at once (set-outputs); HyperHDR asks for the server's address first
 // (step 2), connects and shows whether it answers. Shown once: when the outputs were never
 // set (status.outputs.source "package") and the wizard was not finished or skipped on this TV.
@@ -197,8 +197,8 @@ export function Setup(p: SetupProps) {
 
           <div class="setup-options" role="radiogroup" aria-label="Your lights">
             <OptionCard checked={choice === 'esp'} focused={f('opt-esp')} badge="Recommended"
-              art={<StripArt />} title="LED strip with an ESP32"
-              text="A WS2811 strip behind the TV. The controller is found automatically."
+              art={<StripArt />} title="LED strip with WLED"
+              text="A strip behind the TV on a WLED controller. It is found automatically; the layout is set on the TV."
               foot={found
                 ? <span class="setup-found"><StatusDot tone="ok" />{found} found on this network</span>
                 : <span class="setup-foot">Searching the network…</span>} />
@@ -317,7 +317,7 @@ const StripArt = () => (
     <rect x="52" y="28" width="140" height="84" rx="6" fill="#05070A" stroke="#2A3340" stroke-width="2" />
     <path d="M206 110 C 222 120 222 132 210 138" fill="none" stroke="#4A5566" stroke-width="2" />
     <rect x="186" y="134" width="44" height="22" rx="4" fill="#141A23" stroke="#3DD68C" stroke-width="2" />
-    <text x="208" y="149" text-anchor="middle" font-family="monospace" font-size="11" font-weight="600" fill="#6FE3A8">ESP32</text>
+    <text x="208" y="149" text-anchor="middle" font-family="monospace" font-size="11" font-weight="600" fill="#6FE3A8">WLED</text>
   </svg>
 );
 

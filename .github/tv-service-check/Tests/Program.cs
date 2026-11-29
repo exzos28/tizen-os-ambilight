@@ -35,6 +35,7 @@ namespace Service
             CommandTests();
             CaptureSettingsTests();
             CaptureLoopTests();
+            WledTests.Run(Check);
             WriteSamples("out");
             WriteContractSamples(Path.Combine("out", "contract"));
 
@@ -833,8 +834,9 @@ namespace Service
             var package = OutputConfig.Load(RepoPath("tv/service/res/ambilight.json"));
             OutputConfig.ParseCommand(OutputsBoth, package.HyperHdr, out var saved);
             var discovery = new Discovery(null);   // not started: no hosts
-            using var esp32 = new Esp32Output(discovery, quiet);
-            esp32.Send(DistinctFrame());           // no hosts: nothing is sent
+            using var finder = new WledFinder(quiet);   // not started: no controller
+            using var esp32 = new WledOutput(finder, new LightSettings(), quiet);   // not started
+            esp32.Offer(DistinctFrame());          // no controller: nothing is sent
 
             // ---- status
             Write("status.waiting.json", ServiceText("1.2.0", new CaptureStatus(), esp32.WriteStatus, null, package));

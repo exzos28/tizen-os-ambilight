@@ -1,27 +1,30 @@
 // Picks the backend: the TV (window.tizen) or the desktop mock.
 
-import { createEsp32Client, type Esp32Client } from '@ambilight/protocol';
-import type { Backend, Esp32Api, PlatformApi } from './api';
+import type { Esp32Config, Esp32Message, Esp32Metrics, Esp32Status } from '@ambilight/protocol';
+import type { Backend, Esp32Api, PlatformApi, ServiceApi } from './api';
 import { createMock, readMockState } from './mock';
 import { createServiceClient } from './service';
 
-/** Per ESP32 request, including reading the reply. */
-const ESP32_TIMEOUT_MS = 3000;
-
-// /metrics is polled every second: never answer from the HTTP cache.
-const noStore: typeof fetch = (input, init) => fetch(input, { ...init, cache: 'no-store' });
-
-/** The launcher talks to each controller directly (docs/NETWORKING.md, ESP32 HTTP API). */
-function esp32Http(): Esp32Api {
-  const clients = new Map<string, Esp32Client>();
-  return (host) => {
-    let client = clients.get(host);
-    if (!client) {
-      client = createEsp32Client(`http://${host}`, { timeoutMs: ESP32_TIMEOUT_MS, fetch: noStore });
-      clients.set(host, client);
-    }
-    return client;
+/**
+ * The lighting settings live in the TV service, which drives the WLED controller
+ * (tv/service/ControllerApi.cs). The screens still talk in the ESP32 API's shape, so the
+ * client is the same for every host: the service has one set of settings.
+ */
+function serviceController(service: ServiceApi): Esp32Api {
+  const c = service.controller;
+  const message = (op: Parameters<ServiceApi['controller']>[0]) => (body?: object) => c(op, body) as Promise<Esp32Message>;
+  const client = {
+    getStatus: () => c('status') as Promise<Esp32Status>,
+    getConfig: () => c('config') as Promise<Esp32Config>,
+    getMetrics: () => c('metrics') as Promise<Esp32Metrics>,
+    saveLeds: message('save-leds'),
+    saveMode: message('save-mode'),
+    savePower: message('save-power'),
+    saveCalibration: message('save-calibration'),
+    previewCalibration: message('preview-calibration'),
+    identify: () => c('identify') as Promise<Esp32Message>,
   };
+  return () => client;
 }
 
 function tizenPlatform(tz: TizenApi.Tizen): PlatformApi {
@@ -50,7 +53,8 @@ function tizenPlatform(tz: TizenApi.Tizen): PlatformApi {
 export function createBackend(): Backend {
   const tz = window.tizen;
   if (!tz) return createMock(readMockState(location.search));
-  return { service: createServiceClient(tz), esp32: esp32Http(), platform: tizenPlatform(tz) };
+  const service = createServiceClient(tz);
+  return { service, esp32: serviceController(service), platform: tizenPlatform(tz) };
 }
 
 export type { Backend, ServiceLink } from './api';

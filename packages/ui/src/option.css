@@ -12,8 +12,9 @@
   cursor: pointer;
 }
 .ui-option.checked { border: 2px solid var(--ui-text); background: var(--ui-raised); color: #fff; font-weight: 600; }
-.ui-option.focused,
-:focus-visible + .ui-option { outline: var(--ui-focus-width) solid var(--ui-focus-color); outline-offset: 2px; }
+.ui-option.focused { box-shadow: 0 0 0 2px var(--ui-ring-gap, var(--ui-panel)), 0 0 0 calc(2px + var(--ui-focus-width)) var(--ui-focus-color); }
+/* :focus-visible in its own rule: Chromium 85 (Tizen 6.5) drops a list with it. */
+:focus-visible + .ui-option { box-shadow: 0 0 0 2px var(--ui-ring-gap, var(--ui-panel)), 0 0 0 calc(2px + var(--ui-focus-width)) var(--ui-focus-color); }
 :disabled + .ui-option { opacity: 0.5; cursor: default; }
 
 [data-density='tv'] .ui-option { gap: 16px; padding: 0 22px; }

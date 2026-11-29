@@ -20,11 +20,12 @@
   height: var(--ui-swatch);
   border-radius: 50%;
   border: 3px solid var(--ui-panel);
-  outline: 2px solid var(--ui-border);
+  box-shadow: 0 0 0 2px var(--ui-border);
 }
-.ui-swatch.selected .ui-swatch-dot { outline: 3px solid var(--ui-text); }
-.ui-swatch.focused .ui-swatch-dot,
-.ui-swatch:focus-visible .ui-swatch-dot { outline: var(--ui-focus-width) solid var(--ui-focus-color); }
+.ui-swatch.selected .ui-swatch-dot { box-shadow: 0 0 0 3px var(--ui-text); }
+.ui-swatch.focused .ui-swatch-dot { box-shadow: 0 0 0 var(--ui-focus-width) var(--ui-focus-color); }
+/* :focus-visible in its own rule: Chromium 85 (Tizen 6.5) drops a list with it. */
+.ui-swatch:focus-visible .ui-swatch-dot { box-shadow: 0 0 0 var(--ui-focus-width) var(--ui-focus-color); }
 .ui-swatch:focus-visible { outline: none; }
 
 [data-density='tv'] .ui-swatches { gap: 12px; }

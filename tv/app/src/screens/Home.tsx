@@ -166,9 +166,9 @@ export function Home(p: Props) {
   const esp = status?.esp32;
   const listed = !esp?.enabled ? [] : controllers.filter((c) => c.present === esp.hosts.length > 0);
   listed.forEach((c, i) => rows.push(controllerRow(c, controllerTitle(i, listed.length), status, p.prev)));
-  if (!esp) rows.push({ title: 'LED controller', detail: '—', value: '—', tone: 'off' });
-  else if (!esp.enabled) rows.push({ title: 'LED controllers', detail: 'Turned off', value: 'Off', tone: 'off' });
-  else if (!listed.length) rows.push({ title: 'LED controller', detail: 'Searching the network', value: 'Not found', tone: 'warn' });
+  if (!esp) rows.push({ title: 'WLED controller', detail: '—', value: '—', tone: 'off' });
+  else if (!esp.enabled) rows.push({ title: 'WLED controller', detail: 'Turned off', value: 'Off', tone: 'off' });
+  else if (!listed.length) rows.push({ title: 'WLED controller', detail: 'Searching the network', value: 'Not found', tone: 'warn' });
   rows.push(hyperHdrRow(link));
 
   const capture = status?.capture;
@@ -182,7 +182,7 @@ export function Home(p: Props) {
           : capture && !capturing ? 'No picture to follow' : 'Following the picture';
   const modeText = !lead ? '—' : mixed((c) => c.led_mode) ? 'Mixed' : following ? 'Follow the picture' : 'Static color';
   const styleNote = !cfgs.length ? '—'
-    : !stylesWork ? 'Update the controller firmware to pick a style'
+    : !stylesWork ? 'Styles are not available right now'
       : style == null ? 'Controllers differ · OK sets all'
         : style === 'custom' ? 'Custom: set on Picture'
           : !following ? 'Picking one switches to Follow the picture'

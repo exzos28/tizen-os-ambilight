@@ -193,7 +193,14 @@ export function createMock(state: MockState, preset: MockOutputs = readMockOutpu
       version: '1.2.0',
       capture: capture(now),
       ...(oldService ? {} : { captureSettings: captureSettings() }),
-      esp32: outputs.esp32.enabled ? { enabled: true, hosts, framesSent, sendErrors: 0, lastError: null } : { enabled: false },
+      esp32: outputs.esp32.enabled ? {
+        enabled: true, hosts, framesSent, sendErrors: 0, lastError: null,
+        found: [
+          ...hosts.map((h, i) => ({ host: h, name: `WLED-${i + 1}`, version: '0.15.0', leds: 32 })),
+          { host: '192.168.50.31', name: 'Desk lamp', version: '0.14.4', leds: 60 },
+          { host: '192.168.50.32', name: 'Shelf', version: '0.15.0', leds: 120 },
+        ],
+      } : { enabled: false },
       hyperhdr: hyperHdr(now),
       outputs: { ...outputs, esp32: { ...outputs.esp32 }, hyperhdr: { ...outputs.hyperhdr } },
       configWarnings: [],
@@ -245,6 +252,8 @@ export function createMock(state: MockState, preset: MockOutputs = readMockOutpu
       command,
       setOutputs,
       setCapture,
+      // The screens use esp32 below, which stands for the same settings.
+      controller: (op) => Promise.reject(new Error(`mock: use esp32 for ${op}`)),
       start() {
         setTimeout(() => { serviceUp = true; }, 800);
         return delay(undefined, 100);

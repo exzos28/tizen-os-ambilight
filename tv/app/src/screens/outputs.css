@@ -1,5 +1,5 @@
 /* Outputs (and the HyperHDR fields / status row the setup wizard shares). 1920×1080 canvas,
-   kit tokens of the TV density; no shadows or blur — the focus ring is an outline. */
+   kit tokens of the TV density; no blur — the focus ring is a spread-only box-shadow (outlines are square on Chromium 85). */
 
 .out-header-aside { display: flex; align-items: center; gap: 16px; }
 .out-chip {
@@ -36,8 +36,14 @@
   background: var(--ui-panel);
   border: 1px solid var(--ui-panel-line);
   border-radius: 22px;
-  overflow: hidden;
+  /* Scrolls when its content is taller than the screen (several controllers): the focused
+     item is scrolled into view, so its focus ring is never clipped. No scrollbar on a TV. */
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-width: none;
 }
+.out-card::-webkit-scrollbar { display: none; }
+.out-card > * { flex-shrink: 0; }
 
 .out-card-head { display: flex; align-items: center; gap: 20px; }
 .out-icon {
@@ -64,7 +70,7 @@
 /* The design's 92×50 switch, in the accent color when on. */
 .out-switch { flex-shrink: 0; display: inline-flex; border-radius: 30px; }
 .out-switch .ui-switch { --ui-switch-w: 92px; --ui-switch-h: 50px; --ui-switch-inset: 5px; }
-.out-switch.focused { outline: var(--ui-focus-width) solid var(--ui-focus-color); outline-offset: 4px; }
+.out-switch.focused { box-shadow: 0 0 0 4px var(--ui-ring-gap, var(--ui-panel)), 0 0 0 calc(4px + var(--ui-focus-width)) var(--ui-focus-color); }
 
 /* ---- controllers */
 .out-controllers { display: flex; flex-direction: column; gap: 14px; margin: 0; padding: 0; list-style: none; }
@@ -76,6 +82,7 @@
   border-radius: 16px;
   background: #10151d;
 }
+.out-controller.focused { box-shadow: 0 0 0 4px var(--ui-focus-color); }
 .out-controller.compact { padding: 16px 24px; }
 .out-controller-head { display: flex; align-items: center; gap: 16px; }
 .out-controller-name { font-size: 26px; font-weight: 700; }
@@ -166,8 +173,8 @@
   padding: 0 20px;
   border-radius: 14px;
 }
-.out-field.focused { background: #10151d; outline: 4px solid var(--ui-focus-color); outline-offset: 0; }
-.out-field.editing { outline-color: #fff; }
+.out-field.focused { background: #10151d; box-shadow: 0 0 0 4px var(--ui-focus-color); }
+.out-field.focused.editing { box-shadow: 0 0 0 4px #fff; }
 .out-field-text { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .out-field-label { font-size: 23px; font-weight: 600; }
 .out-pending { font-size: 17px; font-weight: 600; color: var(--ui-warn-text); }
@@ -204,3 +211,13 @@
 .out-conn-title.tone-bad { color: var(--ui-bad-text); }
 .out-conn-title.tone-off { color: var(--ui-muted); }
 .out-conn .out-card-sub { font-size: 17px; white-space: normal; }
+
+/* "Only use first WLED segment": a field-sized row with a switch. */
+.out-option {
+  display: flex; align-items: center; justify-content: space-between; gap: 20px;
+  min-height: 92px; padding: 0 20px; border-radius: 14px;
+}
+.out-option.focused { background: #10151d; box-shadow: 0 0 0 4px var(--ui-focus-color); }
+.out-option-title { font-size: 23px; font-weight: 600; }
+.out-option .ui-switch { --ui-switch-w: 76px; --ui-switch-h: 42px; --ui-switch-inset: 4px; }
+.out-card .focused { scroll-margin: 10px; }

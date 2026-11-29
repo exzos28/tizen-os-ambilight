@@ -33,6 +33,8 @@
   --ui-accent-soft: rgba(77, 163, 255, 0.14);
   --ui-on-accent: #06101c;
   --ui-focus-color: var(--ui-accent);
+  /* Focus and selection rings are spread-only box-shadows, not outlines: Chromium 85
+     (Tizen 6.5) draws outlines square, ignoring border-radius. */
 
   /* ---- status: dot / text / tinted background; always shown with a text label */
   --ui-ok: #3dd68c;

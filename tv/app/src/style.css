@@ -39,7 +39,7 @@ html, body { width: 100%; height: 100%; overflow: hidden; }
   color: var(--ui-text-2);
 }
 .rail-item.current { background: var(--ui-accent-soft); color: var(--ui-accent); font-weight: 600; }
-.rail-item.focused { outline: 4px solid var(--ui-accent); outline-offset: -4px; color: var(--ui-text); }
+.rail-item.focused { box-shadow: inset 0 0 0 4px var(--ui-accent); color: var(--ui-text); }
 .rail-item.current.focused { color: var(--ui-accent); }
 
 .badge {

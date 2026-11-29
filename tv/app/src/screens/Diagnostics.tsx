@@ -405,9 +405,9 @@ function Outputs({ link, controllers, prev }: { link: ServiceLink; controllers: 
 
   return (
     <StatusList label="Outputs">
-      {!esp ? <StatusLine tone="off" title="LED controller" detail="—" value="—" />
-        : !esp.enabled ? <StatusLine tone="off" title="LED controllers" detail="Turned off in the output settings" value="Off" />
-          : !listed.length ? <StatusLine tone="warn" title="LED controller" detail="Searching the network" value="Not found" /> : null}
+      {!esp ? <StatusLine tone="off" title="WLED controller" detail="—" value="—" />
+        : !esp.enabled ? <StatusLine tone="off" title="WLED controller" detail="Turned off in the output settings" value="Off" />
+          : !listed.length ? <StatusLine tone="warn" title="WLED controller" detail="Searching the network" value="Not found" /> : null}
       {listed.map((x, i) => {
         const row = controllerRow(x, controllerTitle(i, listed.length), status, prev);
         const m = x.metrics;
@@ -415,7 +415,7 @@ function Outputs({ link, controllers, prev }: { link: ServiceLink; controllers: 
           <div key={x.host} class="diag-output">
             <StatusLine tone={row.tone} title={row.title} detail={row.detail} value={row.value} />
             <Facts rows={[
-              ['Firmware', x.status ? `${x.status.version} · ${x.status.mode === 'AP' ? 'setup hotspot' : `Wi-Fi ${x.status.ssid} ${x.status.rssi} dBm`}` : '—'],
+              ['WLED', x.status?.version ? `v${x.status.version}${x.status.rssi ? ` · Wi-Fi ${x.status.rssi} dBm` : ''}` : '—'],
               ['Uptime', m ? duration(m.uptime_s) : '—'],
               ['Heap', m ? `${kb(m.heap_free)} free · lowest ${kb(m.heap_min)} · of ${kb(m.heap_total)}` : '—'],
               ['Frames received', m ? `${m.frames_rx} · last ${since(m.last_frame_ms)}` : '—'],

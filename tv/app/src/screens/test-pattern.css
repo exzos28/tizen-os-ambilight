@@ -3,7 +3,7 @@
 
 .test-pattern { position: relative; width: 1920px; height: 1080px; background: #000; overflow: hidden; }
 .test-pattern canvas { width: 1920px; height: 1080px; image-rendering: pixelated; display: block; }
-.tp-fill { position: absolute; inset: 0; }
+.tp-fill { position: absolute; top: 0; right: 0; bottom: 0; left: 0; }
 
 /* Edge bands, 160 px: deeper than the samples (125 + 8 px) and shorter than the first left /
    right sample (176 px), so every point sits inside its own side's band. Segments run
@@ -15,7 +15,7 @@
 .tp-right  { right: 0; top: 160px; width: 160px;  height: 760px; flex-direction: column; }
 .tp-left   { left: 0;  top: 160px; width: 160px;  height: 760px; flex-direction: column-reverse; }
 
-.tp-quads { position: absolute; inset: 0; display: grid; grid-template: 1fr 1fr / 1fr 1fr; }
+.tp-quads { position: absolute; top: 0; right: 0; bottom: 0; left: 0; display: grid; grid-template: 1fr 1fr / 1fr 1fr; }
 
 /* A 320 px block along the edge, clockwise from the top-left corner, one lap in 6 s at a
    constant speed: the path is 1600 + 760 + 1600 + 760 px. */

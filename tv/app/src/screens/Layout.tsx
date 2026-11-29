@@ -65,10 +65,10 @@ function Empty(p: ScreenProps) {
   const silent = present.length > 0 && present.every(unreachable);
   const reading = p.link.kind === 'checking' || (present.length > 0 && !silent);
   const [title, text] = reading
-    ? ['Reading the layout…', 'The layout is stored on the LED controller; the TV is asking it for the current one.']
+    ? ['Reading the layout…', 'The layout is stored on the TV; the launcher is asking the service for it.']
     : silent
       ? ['The controller does not answer', `It is listed at ${present[0].host} but does not reply over the network. Outputs shows the controllers the TV found and can search again.`]
-      : ['No LED controller found', 'The layout is stored on the LED controller, so this screen needs one on the network. Outputs shows the controllers the TV found and can search again.'];
+      : ['No WLED controller found', 'The layout is kept on the TV, but this screen previews it on a WLED controller, so it needs one on the network. Outputs shows the controllers the TV found and can search again.'];
 
   p.bindKeys((key) => {
     if (key === 'ok') { p.open('outputs'); return true; }

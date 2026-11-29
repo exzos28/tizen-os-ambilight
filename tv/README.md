@@ -2,7 +2,7 @@
 
 | Path | What |
 |------|------|
-| `service/` | .NET Tizen service that captures screen edge colors and streams them to ESP32 controllers (UDP) and, optionally, a HyperHDR server (TCP) |
+| `service/` | .NET Tizen service that captures screen edge colors, turns them into LED colors (layout, smoothing, color correction) and streams them to a WLED controller (DDP, see [docs/WLED.md](../docs/WLED.md)) and, optionally, a HyperHDR server (TCP) |
 | `app/` | Source of the launcher (Preact + TypeScript + Vite, drawn with the UI kit [`@ambilight/ui`](../packages/ui/README.md) like the controller's web app): lighting on/off, brightness, mode, style, whether the TV supports capture and where the colors go |
 | `ui/` | The launcher as packaged: `config.xml`, `icon.png`, `tizen_web_project.yaml`, plus `index.html` and `assets/` built by `app/` (not in git) |
 
@@ -44,7 +44,7 @@ loop:
         read_pixel(0..N-1) -> RGB         -- results for the current batch
         set_position(0..N-1, next batch)  -- start measuring the next one
         sleep(delay)                      -- wait for HW to measure
-    hand the frame to the outputs (ESP32 UDP, HyperHDR)
+    hand the frame to the outputs (WLED, HyperHDR)
 ```
 
 ### Performance
@@ -56,7 +56,7 @@ The bottleneck is the hardware measurement delay: after setting a position, the 
 | 20 ms | 14 (current: 4 + 3 + 4 + 3) | 7 | ~140 ms | ~7 |
 | 20 ms | 50 (first prototype) | 25 | ~500 ms | ~2 |
 
-More points give finer spatial detail at a lower frame rate. Since the ESP32 interpolates between points and smooths transitions, a few points per edge are usually enough.
+More points give finer spatial detail at a lower frame rate. Since the service interpolates between points and smooths transitions at 50 Hz, a few points per edge are usually enough.
 
 ### Tuning
 
@@ -99,7 +99,7 @@ app/
   src/screens/        Home (controls, style, status, problem banner), Diagnostics (with the live preview), Test pattern, placeholders
   src/data/           Service message port, ESP32 HTTP API, desktop mock (wire types and clients: @ambilight/protocol)
   src/style.css       Rail, header, footer, screen grids; cards, controls and status come from @ambilight/ui (TV density)
-  vite.config.ts      Builds into ../ui for Chromium M94 (Tizen 7.0)
+  vite.config.ts      Builds into ../ui for Chromium M85 (Tizen 6.5)
 
 ui/
   index.html, assets/ Built by app/ (gitignored)

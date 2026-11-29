@@ -18,6 +18,10 @@
   color: var(--ui-muted);
   font-size: var(--ui-fs-body);
 }
+/* Chromium 85 (Tizen 6.5) has no aspect-ratio: a 16:9 spacer keeps the screen's height. */
+@supports not (aspect-ratio: 16 / 9) {
+  .ui-strip-screen::before { content: ''; width: 0; padding-top: 56.25%; }
+}
 
 .ui-strip-side {
   --c: var(--ui-side-top);
@@ -42,7 +46,7 @@
 }
 span.ui-strip-side { cursor: default; }
 /* Tint without color-mix (Chromium 94 on the TV lacks it). */
-.ui-strip-side::before { content: ''; position: absolute; inset: 0; background: var(--c); opacity: 0.16; }
+.ui-strip-side::before { content: ''; position: absolute; top: 0; right: 0; bottom: 0; left: 0; background: var(--c); opacity: 0.16; }
 .ui-strip-side.top { --c: var(--ui-side-top); }
 .ui-strip-side.right { --c: var(--ui-side-right); }
 .ui-strip-side.bottom { --c: var(--ui-side-bottom); }
@@ -81,7 +85,8 @@ span.ui-strip-corner { cursor: default; }
 .ui-strip-corner.start .ui-strip-led { background: #fff; border-color: #fff; }
 
 .ui-strip-side.focused,
+.ui-strip-corner.focused { box-shadow: 0 0 0 2px var(--ui-ring-gap, var(--ui-panel)), 0 0 0 calc(2px + var(--ui-focus-width)) var(--ui-focus-color); }
+/* :focus-visible in its own rule: Chromium 85 (Tizen 6.5) drops a list with it. */
 .ui-strip-side:focus-visible,
-.ui-strip-corner.focused,
-.ui-strip-corner:focus-visible { outline: var(--ui-focus-width) solid var(--ui-focus-color); outline-offset: 2px; }
+.ui-strip-corner:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--ui-ring-gap, var(--ui-panel)), 0 0 0 calc(2px + var(--ui-focus-width)) var(--ui-focus-color); }
 .ui-strip :disabled { opacity: 0.5; cursor: default; }

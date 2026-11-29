@@ -44,6 +44,40 @@ export const limits = {
   /** Saturation multiplier applied to TV frames (1 = unchanged). */
   saturation: { min: 0, max: 2, default: 1 },
   /**
+   * TV service only (WLED): multiplies the brightness, up to 10×. Colors keep their hue: a color
+   * that would clip is scaled to its brightest channel. The ESP32 firmware has no such setting.
+   */
+  brightness_boost: { min: 1, max: 10, default: 1 },
+  /**
+   * TV service only (WLED): stretches every smoothing time constant, the quick paths for big
+   * changes and scene cuts included, so the LEDs change more calmly. 1 = as the firmware. The
+   * ESP32 firmware has no such setting.
+   */
+  damping: { min: 1, max: 5, default: 1 },
+  /**
+   * TV service only (WLED): 0 = the firmware's smoothing (quick paths for big changes and scene
+   * cuts), 1 = HyperHDR's hybrid spring (stiffness 150, damping 26, smoothing factor 0.3), every
+   * change at the same pace. The ESP32 firmware has no such setting.
+   */
+  smoothing_style: { min: 0, max: 1, default: 0 },
+  /**
+   * TV service only (WLED): an LED goes dark when the brightest channel it would be sent (after
+   * gamma, white balance, brightness and boost, 0–255) is below this, and lights again at this +
+   * 2. 0 = never cut. The ESP32 firmware has no such setting (it cuts at a fixed luma 2/4).
+   */
+  dark_threshold: { min: 0, max: 30, default: 1 },
+  /**
+   * TV service only (WLED): the WLED controller's IPv4 address, or empty to find one on the
+   * network. The ESP32 firmware has no such setting.
+   */
+  wled_host: { default: '' },
+  /**
+   * TV service only (WLED): true = when the lighting goes dark (TV off, lighting off) the TV
+   * switches only WLED's first segment (id 0) off and on again, instead of the whole controller.
+   * Colors are sent the same either way. The ESP32 firmware has no such setting.
+   */
+  wled_first_segment: { default: false },
+  /**
    * Time constant of the temporal smoothing of TV frames for small changes. A scene cut or a large
    * step down follows within about 40 ms, a large step up at half this time (at least 40 ms). 0 =
    * no smoothing.

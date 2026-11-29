@@ -38,7 +38,7 @@ export function Rail({ current, focused, problems, version }: Props) {
           </div>
         ))}
       </div>
-      <p class="rail-note">Starts with the TV. Settings live on the controller, so the phone app shows the same values.</p>
+      <p class="rail-note">Starts with the TV. Settings are kept on the TV, which drives the WLED controller.</p>
     </nav>
   );
 }

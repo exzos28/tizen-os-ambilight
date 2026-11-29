@@ -153,6 +153,43 @@ constexpr float SATURATION_MIN     = 0.0f;
 constexpr float SATURATION_MAX     = 2.0f;
 constexpr float SATURATION_DEFAULT = 1.0f;
 
+// brightness_boost: TV service only (WLED): multiplies the brightness, up to 10×. Colors keep their
+// hue: a color that would clip is scaled to its brightest channel. The ESP32 firmware has no such
+// setting.
+constexpr float BRIGHTNESS_BOOST_MIN     = 1.0f;
+constexpr float BRIGHTNESS_BOOST_MAX     = 10.0f;
+constexpr float BRIGHTNESS_BOOST_DEFAULT = 1.0f;
+
+// damping: TV service only (WLED): stretches every smoothing time constant, the quick paths for big
+// changes and scene cuts included, so the LEDs change more calmly. 1 = as the firmware. The ESP32
+// firmware has no such setting.
+constexpr float DAMPING_MIN     = 1.0f;
+constexpr float DAMPING_MAX     = 5.0f;
+constexpr float DAMPING_DEFAULT = 1.0f;
+
+// smoothing_style: TV service only (WLED): 0 = the firmware's smoothing (quick paths for big
+// changes and scene cuts), 1 = HyperHDR's hybrid spring (stiffness 150, damping 26, smoothing
+// factor 0.3), every change at the same pace. The ESP32 firmware has no such setting.
+constexpr uint8_t SMOOTHING_STYLE_MIN     = 0;
+constexpr uint8_t SMOOTHING_STYLE_MAX     = 1;
+constexpr uint8_t SMOOTHING_STYLE_DEFAULT = 0;
+
+// dark_threshold: TV service only (WLED): an LED goes dark when the brightest channel it would be
+// sent (after gamma, white balance, brightness and boost, 0–255) is below this, and lights again at
+// this + 2. 0 = never cut. The ESP32 firmware has no such setting (it cuts at a fixed luma 2/4).
+constexpr uint8_t DARK_THRESHOLD_MIN     = 0;
+constexpr uint8_t DARK_THRESHOLD_MAX     = 30;
+constexpr uint8_t DARK_THRESHOLD_DEFAULT = 1;
+
+// wled_host: TV service only (WLED): the WLED controller's IPv4 address, or empty to find one on
+// the network. The ESP32 firmware has no such setting.
+constexpr const char* WLED_HOST_DEFAULT = "";
+
+// wled_first_segment: TV service only (WLED): true = when the lighting goes dark (TV off, lighting
+// off) the TV switches only WLED's first segment (id 0) off and on again, instead of the whole
+// controller. Colors are sent the same either way. The ESP32 firmware has no such setting.
+constexpr bool WLED_FIRST_SEGMENT_DEFAULT = false;
+
 // smoothing_ms: Time constant of the temporal smoothing of TV frames for small changes. A scene cut
 // or a large step down follows within about 40 ms, a large step up at half this time (at least 40
 // ms). 0 = no smoothing. Unit: ms.

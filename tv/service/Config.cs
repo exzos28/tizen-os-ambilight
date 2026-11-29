@@ -15,13 +15,15 @@ namespace Service
         public const int DiscoveryRetryDelayMs = 10_000;
         public const int DiscoveryRefreshMs = 30_000;
 
-        // Output settings (ESP32 on/off, HyperHDR target) — see OutputConfig.cs.
+        // Output settings (WLED on/off — the "esp32" key, HyperHDR target) — see OutputConfig.cs.
         // Bundled into the package from tv/service/res/: the settings until the launcher
         // saves its own with the set-outputs command (SavedOutputsFile, merged over this file:
         // it wins for the keys set-outputs sets; the rest, like the image size, stays from here).
         public const string OutputConfigFile = "ambilight.json";
         // Written by set-outputs into the app's data directory (DirectoryInfo.Data).
         public const string SavedOutputsFile = "outputs.json";
+        // The lighting settings (LightSettings: layout, brightness, style…), in DirectoryInfo.Data.
+        public const string LightsFile = "lights.json";
 
         // Edge sample points: h per top/bottom, v per left/right
         public const int TargetCaptureW = 4;

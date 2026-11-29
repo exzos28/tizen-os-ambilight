@@ -15,19 +15,19 @@ import { live } from '../status';
 import type { ScreenProps } from './types';
 import './picture.css';
 
-type Field = 'brightness' | 'gamma' | 'saturation' | 'wb_r' | 'wb_g' | 'wb_b' | 'power_limit_w' | 'pixel_watts';
-type Values = Pick<Esp32Config, Field>;
+type Field = 'brightness' | 'brightness_boost' | 'damping' | 'smoothing_style' | 'dark_threshold' | 'gamma' | 'saturation' | 'wb_r' | 'wb_g' | 'wb_b' | 'power_limit_w' | 'pixel_watts';
+type Values = Required<Pick<Esp32Config, Field>>;
 type Correction = Pick<Esp32Config, 'gamma' | 'saturation' | 'wb_r' | 'wb_g' | 'wb_b'>;
 
-const FIELDS: Field[] = ['brightness', 'gamma', 'saturation', 'wb_r', 'wb_g', 'wb_b', 'power_limit_w', 'pixel_watts'];
+const FIELDS: Field[] = ['brightness', 'brightness_boost', 'damping', 'smoothing_style', 'dark_threshold', 'gamma', 'saturation', 'wb_r', 'wb_g', 'wb_b', 'power_limit_w', 'pixel_watts'];
 const CORRECTION: (keyof Correction)[] = ['gamma', 'saturation', 'wb_r', 'wb_g', 'wb_b'];
 
 /** One ◀▶ press, in the field's unit (brightness: percent). */
 const STEP: Record<Field, number> = {
-  brightness: 5, gamma: 0.1, saturation: 0.1, wb_r: 5, wb_g: 5, wb_b: 5, power_limit_w: 5, pixel_watts: 0.01,
+  brightness: 5, brightness_boost: 0.5, damping: 0.5, smoothing_style: 1, dark_threshold: 1, gamma: 0.1, saturation: 0.1, wb_r: 5, wb_g: 5, wb_b: 5, power_limit_w: 5, pixel_watts: 0.01,
 };
 const DECIMALS: Record<Field, number> = {
-  brightness: 0, gamma: 1, saturation: 1, wb_r: 0, wb_g: 0, wb_b: 0, power_limit_w: 0, pixel_watts: 2,
+  brightness: 0, brightness_boost: 1, damping: 1, smoothing_style: 0, dark_threshold: 0, gamma: 1, saturation: 1, wb_r: 0, wb_g: 0, wb_b: 0, power_limit_w: 0, pixel_watts: 2,
 };
 /** Long ranges move ten steps at a time while the key repeats. */
 const FAST = new Set<Field>(['power_limit_w', 'pixel_watts']);
@@ -39,7 +39,7 @@ const RESET_CONFIRM_MS = 3000;
 const PRESET_KEY = 'ambilight.picture.preset';
 
 const NAMES: Record<Field, string> = {
-  brightness: 'brightness', gamma: 'gamma', saturation: 'saturation', wb_r: 'red', wb_g: 'green', wb_b: 'blue',
+  brightness: 'brightness', brightness_boost: 'the boost', damping: 'the dampening', smoothing_style: 'the smoothing style', dark_threshold: 'the dark cut-off', gamma: 'gamma', saturation: 'saturation', wb_r: 'red', wb_g: 'green', wb_b: 'blue',
   power_limit_w: 'the power limit', pixel_watts: 'LED power',
 };
 
@@ -139,12 +139,12 @@ export function Picture(p: ScreenProps) {
 
 function Empty(p: ScreenProps & { reading: boolean }) {
   const down = p.link.kind !== 'up';
-  const title = p.reading ? 'Reading the controller…' : 'No LED controller';
+  const title = p.reading ? 'Reading the controller…' : 'No WLED controller';
   const text = p.reading
-    ? 'The settings come from the controller and show here in a moment.'
+    ? 'The settings come from the TV service and show here in a moment.'
     : down
-      ? 'The service is not running, so the launcher does not know of any controller. Picture settings live on the controller.'
-      : 'Picture settings live on the controller. Outputs shows the controllers on the network and why one is missing.';
+      ? 'The service is not running, so the launcher does not know of any controller. Picture settings are kept by the service.'
+      : 'Picture settings are kept by the service. Outputs shows the controllers on the network and why one is missing.';
   p.bindKeys((key) => {
     if (key === 'ok') { p.open('outputs'); return true; }
     if (key === 'left') return 'rail';
@@ -222,7 +222,7 @@ function Settings(p: SettingsProps) {
   useEffect(() => () => { alive.current = false; flush(); }, []);
 
   const v = {} as Values;
-  for (const f of FIELDS) v[f] = draft[f] ?? lead[f];
+  for (const f of FIELDS) v[f] = draft[f] ?? lead[f] ?? limits[f].default;
   const mixed = (f: Field) => draft[f] == null && cfgs.some((c) => c[f] !== lead[f]);
   const saving = Object.keys(draft).length > 0;
 
@@ -241,7 +241,7 @@ function Settings(p: SettingsProps) {
 
   // ---------------------------------------------------------------- focus grid
   const tiles = [...presets.map((it) => it.id), 'preset-save'];
-  const leftOf = ['brightness', 'gamma', 'saturation'];
+  const leftOf = ['brightness', 'brightness_boost', 'gamma'];
   const grid: FocusGrid = FIELDS.map((f) => [{ id: f, col: 0 }]);
   for (let i = 0; i < tiles.length; i += 2) {
     grid.push(tiles.slice(i, i + 2).map((id, j) => ({ id, col: 1 + j, nav: j === 0 ? { left: leftOf[i / 2] ?? 'wb_r' } : {} })));
@@ -284,7 +284,7 @@ function Settings(p: SettingsProps) {
       } else {
         clearTimeout(resetTimer.current);
         setConfirmReset(false);
-        change({ ...DEFAULTS, brightness: limits.brightness.default }, true);
+        change({ ...DEFAULTS, brightness: limits.brightness.default, brightness_boost: limits.brightness_boost.default, damping: limits.damping.default, smoothing_style: limits.smoothing_style.default, dark_threshold: limits.dark_threshold.default }, true);
       }
     } else if (id === 'static') p.open('home');
   };
@@ -310,7 +310,7 @@ function Settings(p: SettingsProps) {
   // ---------------------------------------------------------------- view
   const lc = usable[0];
   const m = lc.metrics;
-  const fullW = lead.num_leds * v.pixel_watts * v.brightness / limits.brightness.max;
+  const fullW = lead.num_leds * v.pixel_watts * Math.min(1, v.brightness * v.brightness_boost / limits.brightness.max);
   const used = m ? m.power_w : null;
   const share = used == null ? 0 : v.power_limit_w > 0 ? used / v.power_limit_w : fullW > 0 ? used / fullW : 0;
   const meterText = used == null ? 'Waiting for the controller'
@@ -343,6 +343,10 @@ function Settings(p: SettingsProps) {
         <div class="pic-col">
           <Card class="pic-color" title="Color" aside={usable.length > 1 ? <span class="pic-aside">Values of {lc.host}</span> : undefined}>
             {row('brightness', 'Brightness', 'Overall strip level', `${pctOf(v.brightness)}%`)}
+            {row('brightness_boost', 'Brightness boost', 'Up to 10× brighter', `${dec(v.brightness_boost, 1)}×`)}
+            {row('damping', 'Dampening', 'Calmer, slower changes', `${dec(v.damping, 1)}×`)}
+            {row('smoothing_style', 'Smoothing style', v.smoothing_style ? 'Spring, every change alike' : 'Quick on scene cuts', v.smoothing_style ? 'HyperHDR' : 'Ambilight')}
+            {row('dark_threshold', 'Dark cut-off', 'LEDs off below this level', v.dark_threshold > 0 ? `${v.dark_threshold}` : 'Off')}
             {row('gamma', 'Gamma', 'Darker shadows, richer color', dec(v.gamma, 1))}
             {row('saturation', 'Saturation', '1.0× = as on screen', `${dec(v.saturation, 1)}×`)}
             <div class={`pic-row pic-wb${wbFocused ? ' focused' : ''}${wbFocused && editing ? ' editing' : ''}`}>

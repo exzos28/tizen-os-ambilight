@@ -54,7 +54,7 @@
   background: var(--ui-panel);
 }
 .setup-option.checked { background: var(--ui-panel-focus); }
-.setup-option.focused { outline: var(--ui-focus-width) solid var(--ui-focus-color); outline-offset: -1px; }
+.setup-option.focused { box-shadow: 0 0 0 var(--ui-focus-width) var(--ui-focus-color); }
 .setup-option-top { display: flex; align-items: center; justify-content: space-between; height: 38px; }
 .setup-radio {
   width: 32px;
