@@ -1,5 +1,11 @@
 # tizen-os-ambilight
 
+## 1.4.1
+
+### Patch Changes
+
+- [`78f436c`](https://github.com/exzos28/tizen-os-ambilight/commit/78f436c2500a2c7166607ce5c394c24d325e9508) Thanks [@exzos28](https://github.com/exzos28)! - TV app: built for Chromium 69 (Tizen 5.5, 2020 TVs) instead of Chromium 94, so it starts on Tizen 5.5 and 6.0 TVs, where it stopped with "Unexpected token =" ([#37](https://github.com/exzos28/tizen-os-ambilight/issues/37), [#47](https://github.com/exzos28/tizen-os-ambilight/issues/47)). Older engines may still space some elements differently.
+
 ## 1.4.0
 
 ### Minor Changes
