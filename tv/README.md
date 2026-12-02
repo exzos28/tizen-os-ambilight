@@ -99,7 +99,7 @@ app/
   src/screens/        Home (controls, style, status, problem banner), Diagnostics (with the live preview), Test pattern, placeholders
   src/data/           Service message port, ESP32 HTTP API, desktop mock (wire types and clients: @ambilight/protocol)
   src/style.css       Rail, header, footer, screen grids; cards, controls and status come from @ambilight/ui (TV density)
-  vite.config.ts      Builds into ../ui for Chromium M94 (Tizen 7.0)
+  vite.config.ts      Builds into ../ui for Chromium M69 (Tizen 5.5)
 
 ui/
   index.html, assets/ Built by app/ (gitignored)

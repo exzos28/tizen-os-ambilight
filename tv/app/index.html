@@ -17,11 +17,11 @@
         function version() {
             try { return tizen.application.getCurrentApplication().appInfo.version; } catch (e) { return '?'; }
         }
-        // The bundle's syntax baseline (build.target chrome94): an engine without it fails on
-        // the first line, and a file:// error may come as a bare "Script error.".
+        // The bundle's syntax baseline (build.target chrome69, ES2018): an engine without it fails
+        // on the first line, and a file:// error may come as a bare "Script error.".
         function engine() {
-            try { new Function('var a = {}; return a?.b ?? 1;'); return ''; } catch (e) {
-                return 'This web engine is too old for the app: it cannot parse ?. and ?? (Chromium 80+).\n';
+            try { new Function('var a = {}; return { ...a };'); return ''; } catch (e) {
+                return 'This web engine is too old for the app: it cannot parse ES2018 (Chromium 69+).\n';
             }
         }
         function check() {

@@ -42,9 +42,10 @@ export default defineConfig({
   build: {
     outDir,
     emptyOutDir: false,
-    // Tizen 7.0 (2023 TVs), the oldest supported: Chromium M94 (Samsung web engine specifications).
-    target: 'chrome94',
-    cssTarget: 'chrome94',
+    // Tizen 5.5 (2020 TVs), the oldest the app installs on: Chromium M69 (Samsung web engine
+    // specifications). Newer syntax (?., ??, ||=, class fields) is lowered for it.
+    target: 'chrome69',
+    cssTarget: 'chrome69',
     modulePreload: false,
     // One stylesheet next to the script (with an iife bundle Vite would inject it from JS).
     cssCodeSplit: false,
