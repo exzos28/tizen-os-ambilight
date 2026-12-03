@@ -14,7 +14,7 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { Controller } from '../controllers';
 import type { ServiceLink } from '../data';
 import { qrEncode } from '../qr';
-import { allReadsFail, controllerRow, controllerTitle, fps, hyperHdrRow, live, stalled } from '../status';
+import { allReadsFail, controllerRow, controllerTitle, fps, hyperHdrRow, live, noPicture, noPictureText, stalled, videoPlane } from '../status';
 import { Footer } from '../components/Footer';
 import type { ScreenProps } from './types';
 import './diagnostics.css';
@@ -45,13 +45,19 @@ function verdict(link: ServiceLink): Verdict {
     if (c.failure === 'library' || c.failure === 'symbols') {
       return { tone: 'bad', title: 'This TV does not expose the capture API', text: 'The strip cannot follow the picture here. A static color still works.' };
     }
+    if (c.failure === 'hardware' && videoPlane(c)) {
+      return { tone: 'bad', title: 'Video capture keeps failing', text: `This TV has no hardware capture, and its video capture returns errors.${retry(c)}` };
+    }
     if (c.failure === 'hardware') {
       return { tone: 'bad', title: 'The capture hardware is not ready', text: `The API is there, but the video processor reported an unusable state.${retry(c)}` };
     }
     return { tone: 'bad', title: 'Capture failed to start', text: `An unexpected error.${retry(c)}` };
   }
   if (stalled(c)) return { tone: 'bad', title: 'Capture stalled', text: `No new frames for ${Math.round((c.lastFrameAgoMs ?? 0) / 1000)} s` };
+  if (noPicture(c)) return { tone: 'off', title: 'This TV is supported (experimental)', text: `Software capture: ${noPictureText(c)}. Play a video and watch the strip.` };
+  if (allReadsFail(c) && videoPlane(c)) return { tone: 'warn', title: 'Video capture returns errors', text: `Every capture of the picture fails right now (ret=${c.lastBadRet}). The service retries if it goes on.` };
   if (allReadsFail(c)) return { tone: 'bad', title: 'Capture does not work on this TV', text: `Every read of the screen colors fails (ret=${c.lastBadRet})` };
+  if (c.state === 'running' && videoPlane(c)) return { tone: 'ok', title: 'This TV is supported (experimental)', text: 'Software capture of the video plane works' };
   if (c.state === 'running') {
     return c.badReads
       ? { tone: 'warn', title: 'This TV is supported', text: `Hardware capture works, but ${c.badReads} of ${c.reads} reads per frame fail` }
@@ -71,7 +77,9 @@ const retry = (c: CaptureStatus) => (c.retryInMs != null ? ` Trying again in ${M
 function result(link: ServiceLink): 'Works' | 'Partially works' | "Doesn't work" | null {
   if (link.kind !== 'up') return null;
   const c = link.status.capture;
-  if (c.state === 'failed' || stalled(c) || allReadsFail(c)) return "Doesn't work";
+  if (c.state === 'failed' || stalled(c) || (allReadsFail(c) && !videoPlane(c))) return "Doesn't work";
+  if (allReadsFail(c)) return null;
+  if (noPicture(c)) return null;
   if (c.state === 'running' || (c.state === 'paused' && c.frames > 0 && c.reads != null)) return c.badReads ? 'Partially works' : 'Works';
   return null;
 }
@@ -89,9 +97,9 @@ function reportLog(app: string | null, status: ServiceStatus | null): string {
   const c = status?.capture;
   if (c?.hw) lines.push(hwLine(c.hw));
   if (c?.state === 'failed') {
-    lines.push(`CaptureError failure=${c.failure ?? 'exception'} ${(c.error ?? '').slice(0, 160)}`);
+    lines.push(`CaptureError failure=${c.failure ?? 'exception'}${c.backend ? ` backend=${c.backend}` : ''} ${(c.error ?? '').slice(0, c.backend === 'videoPlane' ? 400 : 160)}`);
   } else if (c) {
-    lines.push(`Capture ${c.state}${c.frameMs != null ? ` frameMs=${c.frameMs} reads=${c.reads} badReads=${c.badReads} lastBadRet=${c.lastBadRet}` : ''}`);
+    lines.push(`Capture ${c.state}${c.backend ? ` backend=${c.backend}` : ''}${c.frameMs != null ? ` frameMs=${c.frameMs} reads=${c.reads} badReads=${c.badReads} lastBadRet=${c.lastBadRet}` : ''}`);
   }
   return lines.join('\n');
 }

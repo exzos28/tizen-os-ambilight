@@ -2,6 +2,10 @@
 // and reinstall. Comments and trailing commas are allowed.
 // Reference: docs/HYPERHDR.md and docs/ARCHITECTURE.md.
 {
+  // Screen capture: "auto" (the hardware capture; the experimental video-plane capture only on
+  // TVs without it), "ppi" (hardware only) or "videoPlane" (video plane only, for testing).
+  // "captureBackend": "auto",
+
   // Stream to ESP32 controllers found by UDP broadcast (this project's firmware).
   "esp32": {
     "enabled": true

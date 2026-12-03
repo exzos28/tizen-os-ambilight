@@ -44,7 +44,7 @@ dotnet build "$WORK/service/Service.csproj" -c Release -v:m -nologo
 TPK="$(find "$WORK/service/bin/Release" -name '*.tpk' | head -n 1)"
 [ -n "$TPK" ] || { echo "no .tpk built" >&2; exit 1; }
 unzip -l "$TPK"
-for f in tizen-manifest.xml bin/Service.dll bin/Google.FlatBuffers.dll res/ambilight.json shared/res/Service.png; do
+for f in tizen-manifest.xml bin/Service.dll bin/Google.FlatBuffers.dll res/ambilight.json res/libtzcapturec.so shared/res/Service.png; do
     unzip -l "$TPK" | grep -q " $f\$" || { echo "$f is missing from the .tpk" >&2; exit 1; }
 done
 

@@ -5,6 +5,7 @@
     "failure": null,
     "error": null,
     "failedAttempts": 0,
+    "backend": "ppi",
     "hw": {
       "ret": 0,
       "blocks": 2,

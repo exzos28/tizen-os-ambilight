@@ -159,6 +159,8 @@ Apps2Samsung may pick a Partner certificate because the service starts on boot (
 
 A regular Samsung account and a **Public** distributor certificate are enough. The service requests `http://developer.samsung.com/privilege/contentanalysis`, which Samsung lists as a partner privilege, but a Public certificate bound to your TV's DUID installs and runs it in Developer Mode.
 
+**TVs without hardware capture** (Home says *This TV does not expose the capture API*, often 2020–2021 models) can use the experimental [video-plane capture](ARCHITECTURE.md#video-plane-capture-tvs-without-the-hardware-one), which needs a **Partner** distributor certificate: with a Public one the TV refuses the capture library to the app. Re-create the distributor certificate with privilege level Partner and reinstall.
+
 ### 4.3 Build and install
 
 **Outputs.** By default the service streams to ESP32 controllers only. To also (or instead) stream to a HyperHDR server, edit `tv/service/res/ambilight.json` before building — see [HYPERHDR.md](HYPERHDR.md).

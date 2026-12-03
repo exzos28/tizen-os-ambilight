@@ -43,7 +43,24 @@ const ago = (ms: number) => {
 const retry = (c: CaptureStatus) => (c.retryInMs != null ? `retry in ${Math.ceil(c.retryInMs / 1000)} s` : '');
 
 export const stalled = (c: CaptureStatus) => c.state === 'running' && (c.lastFrameAgoMs ?? 0) > STALL_MS;
-export const allReadsFail = (c: CaptureStatus) => c.state === 'running' && c.reads != null && c.reads > 0 && (c.badReads ?? 0) >= c.reads;
+
+/** The software capture of the video plane runs (TVs without the hardware one). */
+export const videoPlane = (c: CaptureStatus) => c.backend === 'videoPlane';
+/** Video-plane codes that mean "no picture right now", not an error (tv/service/VideoPlaneCapture.cs). */
+const NO_PICTURE = -1;
+const PROTECTED = -4;
+/**
+ * The video plane has no picture: the TV shows a menu or an app (this one, too), or protected
+ * video. The strip is dark until a picture comes back; it isn't a failure.
+ */
+export const noPicture = (c: CaptureStatus) =>
+  videoPlane(c) && c.state === 'running' && c.reads != null && c.reads > 0 && (c.badReads ?? 0) >= c.reads
+  && (c.lastBadRet === NO_PICTURE || c.lastBadRet === PROTECTED);
+export const noPictureText = (c: CaptureStatus) =>
+  c.lastBadRet === PROTECTED ? 'Protected video: the TV keeps it from apps' : 'No video right now (a menu or an app is on screen)';
+
+export const allReadsFail = (c: CaptureStatus) =>
+  c.state === 'running' && c.reads != null && c.reads > 0 && (c.badReads ?? 0) >= c.reads && !noPicture(c);
 
 /** Capture is producing colors right now. */
 export const live = (c: CaptureStatus) => c.state === 'running' && !stalled(c) && !allReadsFail(c);
@@ -71,7 +88,9 @@ export function captureRow(link: ServiceLink, compact: boolean): Row {
       };
     case 'running': {
       if (stalled(c)) return { title, detail: `No new frames for ${Math.round((c.lastFrameAgoMs ?? 0) / 1000)} s`, value: 'Stalled', tone: 'bad' };
-      if (allReadsFail(c)) return { title, detail: `The hardware returns errors (ret=${c.lastBadRet})`, value: 'Failing', tone: 'bad' };
+      if (noPicture(c)) return { title, detail: `Software capture · ${noPictureText(c)}`, value: 'No picture', tone: 'off' };
+      if (allReadsFail(c)) return { title, detail: `${videoPlane(c) ? 'Video capture' : 'The hardware'} returns errors (ret=${c.lastBadRet})`, value: 'Failing', tone: 'bad' };
+      if (videoPlane(c)) return { title, detail: `Software capture (experimental) · ${fps(c)} fps`, value: 'Working', tone: 'ok' };
       const reads = c.badReads ? `${c.badReads} of ${c.reads} reads failed (ret=${c.lastBadRet})` : 'no failed reads';
       return {
         title, value: 'Working', tone: c.badReads ? 'warn' : 'ok',
@@ -147,7 +166,15 @@ export function problems(link: ServiceLink, controllers: Controller[]): Problem[
   if (c.state === 'failed' && (c.failure === 'library' || c.failure === 'symbols')) {
     out.push({
       tone: 'bad', title: 'This TV does not expose the capture API',
-      text: 'The strip cannot follow the picture on this TV. A static color still works.',
+      text: videoPlane(c)
+        ? 'This TV has no hardware capture, and its video capture is not available to the app. A static color still works.'
+        : 'The strip cannot follow the picture on this TV. A static color still works.',
+      detail: c.error ?? undefined,
+    });
+  } else if (c.state === 'failed' && videoPlane(c)) {
+    out.push({
+      tone: 'bad', title: 'Video capture does not work right now',
+      text: `The TV's video capture keeps failing. The service tries again${c.retryInMs != null ? ` in ${Math.ceil(c.retryInMs / 1000)} s` : ''}.`,
       detail: c.error ?? undefined,
     });
   } else if (c.state === 'failed') {
@@ -159,7 +186,9 @@ export function problems(link: ServiceLink, controllers: Controller[]): Problem[
   } else if (stalled(c)) {
     out.push({ tone: 'bad', title: 'Capture stalled', text: `No new frames for ${Math.round((c.lastFrameAgoMs ?? 0) / 1000)} s.` });
   } else if (allReadsFail(c)) {
-    out.push({ tone: 'bad', title: 'Capture does not work on this TV', text: `Every read of the screen colors fails (ret=${c.lastBadRet}).` });
+    out.push(videoPlane(c)
+      ? { tone: 'bad', title: 'Video capture returns errors', text: `Every capture of the picture fails (ret=${c.lastBadRet}). The service gives up and retries if it goes on.` }
+      : { tone: 'bad', title: 'Capture does not work on this TV', text: `Every read of the screen colors fails (ret=${c.lastBadRet}).` });
   }
 
   // The ESP32 output switched off (Outputs, or res/ambilight.json): a HyperHDR-only setup must

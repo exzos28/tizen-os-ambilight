@@ -966,6 +966,15 @@ export type CaptureFailure = 'library' | 'symbols' | 'hardware'
 /** Every CaptureFailure, in schema order. */
 export const CaptureFailureValues = ['library', 'symbols', 'hardware'] as const
 
+/**
+ * Which capture runs. `ppi`: the hardware measurement (`libvideoenhance`). `videoPlane`: the
+ * software capture of the video plane (`libvideo-capture`), used on TVs without the hardware one.
+ */
+export type CaptureBackend = 'ppi' | 'videoPlane'
+
+/** Every CaptureBackend, in schema order. */
+export const CaptureBackendValues = ['ppi', 'videoPlane'] as const
+
 /** What the hardware reported (`ppi_ve_get_rgb_measure_condition`) and the delay in use. */
 export interface HwCondition {
   /** Return code of the condition query (0 = OK). */
@@ -1031,6 +1040,8 @@ export interface CaptureStatus {
    * @minimum 0
    */
   failedAttempts: number
+  /** The capture tried last. Missing before the first start and from services older than 1.5.0. */
+  backend?: CaptureBackend
   /**
    * Time until the next start attempt; only while `failed`.
    *
