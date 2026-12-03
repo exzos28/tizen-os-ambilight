@@ -1,3 +1,4 @@
+import './polyfills';
 import { render } from 'preact';
 import '@ambilight/ui/tokens.css';
 import '@ambilight/ui/base.css';

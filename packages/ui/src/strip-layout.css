@@ -18,6 +18,10 @@
   color: var(--ui-muted);
   font-size: var(--ui-fs-body);
 }
+/* aspect-ratio is Chromium 88+; Tizen 5.5–6.0 TVs get 16:9 from a padding spacer. */
+@supports not (aspect-ratio: 1 / 1) {
+  .ui-strip-screen::before { content: ''; padding-top: 56.25%; }
+}
 
 .ui-strip-side {
   --c: var(--ui-side-top);
