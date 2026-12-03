@@ -143,6 +143,15 @@ jobs:
     name: TV package
     uses: ./.github/workflows/tv-package.yml
 
+  # A test package that tries the video-plane capture even on a TV with hardware capture: PRs only,
+  # an artifact for the maintainer's own TV, never released.
+  tv-package-video-plane:
+    name: TV package (videoPlane test)
+    if: github.event_name == 'pull_request'
+    uses: ./.github/workflows/tv-package.yml
+    with:
+      capture-backend: videoPlane
+
   hyperhdr-e2e:
     name: HyperHDR end-to-end
     runs-on: ubuntu-24.04

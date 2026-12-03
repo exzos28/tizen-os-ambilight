@@ -4,6 +4,8 @@ name: TV package
 #  - build.yml calls it on every PR and push to main: the package is a workflow artifact.
 #  - release.yml calls it with a tag: the package is also attached to that release, where
 #    Apps2Samsung finds it (packaging/apps2samsung/).
+#  - build.yml also builds a PR's package with capture-backend videoPlane, a test package for the
+#    video-plane capture on TVs that have hardware capture (artifact tv-package-videoPlane).
 # The package is signed with the Tizen SDK's default certificate and must be re-signed for each TV.
 on:
   workflow_call:
@@ -12,13 +14,9 @@ on:
         description: Release tag to build and attach the package to; empty = artifact only
         type: string
         default: ''
-  # A test package from any branch (artifact only), e.g. for reporters of a TV issue.
-  workflow_dispatch:
-    inputs:
       capture-backend:
-        description: Bake "captureBackend" into res/ambilight.json (videoPlane = try the video plane on a TV with hardware capture)
-        type: choice
-        options: [auto, ppi, videoPlane]
+        description: '"captureBackend" baked into res/ambilight.json: auto, or videoPlane for a test package that tries the video plane on a TV with hardware capture (artifact only)'
+        type: string
         default: auto
 
 jobs:
@@ -69,7 +67,7 @@ jobs:
           "$TIZEN_SDK/tools/tizen-core/tz" --version
 
       - name: Set the capture backend
-        if: inputs.capture-backend != '' && inputs.capture-backend != 'auto'
+        if: inputs.capture-backend != 'auto'
         env:
           BACKEND: ${{ inputs.capture-backend }}
         run: |
@@ -81,11 +79,11 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: tv-package
+          name: ${{ inputs.capture-backend == 'auto' && 'tv-package' || format('tv-package-{0}', inputs.capture-backend) }}
           path: tv/release/
 
       - name: Attach to the release
-        if: inputs.tag != ''
+        if: inputs.tag != '' && inputs.capture-backend == 'auto'
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.tag }}
