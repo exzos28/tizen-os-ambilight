@@ -89,7 +89,7 @@ export function captureRow(link: ServiceLink, compact: boolean): Row {
     case 'running': {
       if (stalled(c)) return { title, detail: `No new frames for ${Math.round((c.lastFrameAgoMs ?? 0) / 1000)} s`, value: 'Stalled', tone: 'bad' };
       if (noPicture(c)) return { title, detail: `Software capture · ${noPictureText(c)}`, value: 'No picture', tone: 'off' };
-      if (allReadsFail(c)) return { title, detail: `The hardware returns errors (ret=${c.lastBadRet})`, value: 'Failing', tone: 'bad' };
+      if (allReadsFail(c)) return { title, detail: `${videoPlane(c) ? 'Video capture' : 'The hardware'} returns errors (ret=${c.lastBadRet})`, value: 'Failing', tone: 'bad' };
       if (videoPlane(c)) return { title, detail: `Software capture (experimental) · ${fps(c)} fps`, value: 'Working', tone: 'ok' };
       const reads = c.badReads ? `${c.badReads} of ${c.reads} reads failed (ret=${c.lastBadRet})` : 'no failed reads';
       return {
@@ -186,7 +186,9 @@ export function problems(link: ServiceLink, controllers: Controller[]): Problem[
   } else if (stalled(c)) {
     out.push({ tone: 'bad', title: 'Capture stalled', text: `No new frames for ${Math.round((c.lastFrameAgoMs ?? 0) / 1000)} s.` });
   } else if (allReadsFail(c)) {
-    out.push({ tone: 'bad', title: 'Capture does not work on this TV', text: `Every read of the screen colors fails (ret=${c.lastBadRet}).` });
+    out.push(videoPlane(c)
+      ? { tone: 'bad', title: 'Video capture returns errors', text: `Every capture of the picture fails (ret=${c.lastBadRet}). The service gives up and retries if it goes on.` }
+      : { tone: 'bad', title: 'Capture does not work on this TV', text: `Every read of the screen colors fails (ret=${c.lastBadRet}).` });
   }
 
   // The ESP32 output switched off (Outputs, or res/ambilight.json): a HyperHDR-only setup must

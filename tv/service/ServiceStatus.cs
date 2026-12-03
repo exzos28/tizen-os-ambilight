@@ -87,6 +87,20 @@ namespace Service
             }
         }
 
+        // The last failure was expected and handled (CaptureRouter falling back to the video
+        // plane on a TV without hardware capture): not counted as a failed start.
+        public void ForgetFailure()
+        {
+            lock (_lock)
+            {
+                if (_failure == CaptureFailure.None && _state != "failed") return;
+                _failure = CaptureFailure.None;
+                _error = null;
+                _state = "starting";
+                if (_failedAttempts > 0) _failedAttempts--;
+            }
+        }
+
         // Paused by the launcher (CaptureLoop.Pause): the status says "paused" until resumed,
         // even while the stopped run's last state (running, failed) is still in place.
         public void SetPaused(bool paused)

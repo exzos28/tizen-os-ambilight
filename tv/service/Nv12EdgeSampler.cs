@@ -43,8 +43,8 @@ namespace Service
 
         // The frame's geometry from what the capture call returned, or false if this frame can't
         // be read safely. retW × retH of 0 × 0 with a filled buffer happens on some TVs every other
-        // call (2020 TU7000): the last good size is used then. A pitch outside [w, MaxW] is taken
-        // as w. The frame must fit the yBytes / cBytes buffers, or it is not read at all.
+        // call (2020 TU7000): the last good size is used then. A pitch under w (not reported) is
+        // taken as w. The frame must fit the yBytes / cBytes buffers, or it is not read at all.
         public static bool TryResolve(int retW, int retH, int retYPitch, int retCPitch, int yBytes, int cBytes,
             ref int lastW, ref int lastH, out PlaneGeometry g)
         {
@@ -53,8 +53,8 @@ namespace Service
             if (w == 0 && h == 0) { w = lastW; h = lastH; }
             if (w < MinW || w > MaxW || h < MinH || h > MaxH) return false;
             w &= ~1; h &= ~1;   // NV12 chroma covers 2×2 pixels
-            int yPitch = retYPitch >= w && retYPitch <= MaxW ? retYPitch : w;
-            int cPitch = retCPitch >= w && retCPitch <= MaxW ? retCPitch : w;
+            int yPitch = retYPitch >= w ? retYPitch : w;
+            int cPitch = retCPitch >= w ? retCPitch : w;
             if ((long)yPitch * h > yBytes || (long)cPitch * (h / 2) > cBytes) return false;
             lastW = w; lastH = h;
             g = new PlaneGeometry(w, h, yPitch, cPitch);

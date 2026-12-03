@@ -55,6 +55,7 @@ function verdict(link: ServiceLink): Verdict {
   }
   if (stalled(c)) return { tone: 'bad', title: 'Capture stalled', text: `No new frames for ${Math.round((c.lastFrameAgoMs ?? 0) / 1000)} s` };
   if (noPicture(c)) return { tone: 'off', title: 'This TV is supported (experimental)', text: `Software capture: ${noPictureText(c)}. Play a video and watch the strip.` };
+  if (allReadsFail(c) && videoPlane(c)) return { tone: 'warn', title: 'Video capture returns errors', text: `Every capture of the picture fails right now (ret=${c.lastBadRet}). The service retries if it goes on.` };
   if (allReadsFail(c)) return { tone: 'bad', title: 'Capture does not work on this TV', text: `Every read of the screen colors fails (ret=${c.lastBadRet})` };
   if (c.state === 'running' && videoPlane(c)) return { tone: 'ok', title: 'This TV is supported (experimental)', text: 'Software capture of the video plane works' };
   if (c.state === 'running') {
@@ -76,7 +77,8 @@ const retry = (c: CaptureStatus) => (c.retryInMs != null ? ` Trying again in ${M
 function result(link: ServiceLink): 'Works' | 'Partially works' | "Doesn't work" | null {
   if (link.kind !== 'up') return null;
   const c = link.status.capture;
-  if (c.state === 'failed' || stalled(c) || allReadsFail(c)) return "Doesn't work";
+  if (c.state === 'failed' || stalled(c) || (allReadsFail(c) && !videoPlane(c))) return "Doesn't work";
+  if (allReadsFail(c)) return null;
   if (noPicture(c)) return null;
   if (c.state === 'running' || (c.state === 'paused' && c.frames > 0 && c.reads != null)) return c.badReads ? 'Partially works' : 'Works';
   return null;

@@ -53,6 +53,7 @@ namespace Service
 
             _noHardwareCapture = true;
             _log("CaptureBackend", $"no hardware capture ({failure.ToString().ToLowerInvariant()}): using the video plane");
+            _status.ForgetFailure();
             return RunVideoPlane(token);
         }
 

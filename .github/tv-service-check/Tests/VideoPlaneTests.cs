@@ -68,8 +68,9 @@ namespace Service
                 "960×540 pitch 960 is read as is");
             Check(Nv12EdgeSampler.TryResolve(0, 0, 0, 0, big, big, ref lw, ref lh, out g) && g.W == 960 && g.H == 540 && g.YPitch == 960 && g.CPitch == 960,
                 "0×0 after a known size: the last size (TVs that report 0×0 every other call)");
-            Check(Nv12EdgeSampler.TryResolve(864, 480, 0, 4096, big, big, ref lw, ref lh, out g) && g.YPitch == 864 && g.CPitch == 864,
-                "a pitch outside [w, 960] is taken as the width");
+            Check(Nv12EdgeSampler.TryResolve(864, 480, 0, 1024, big, big, ref lw, ref lh, out g) && g.YPitch == 864 && g.CPitch == 1024,
+                "a pitch under the width (not reported) is the width; a wider one that fits is used");
+            Check(!Nv12EdgeSampler.TryResolve(864, 480, 4096, 864, big, big, ref lw, ref lh, out _), "a pitch that doesn't fit the buffer is refused");
             Check(!Nv12EdgeSampler.TryResolve(1920, 1080, 1920, 1920, big, big, ref lw, ref lh, out _), "a size larger than 960×540 is refused");
             Check(!Nv12EdgeSampler.TryResolve(32, 540, 32, 32, big, big, ref lw, ref lh, out _), "a width under 64 is refused");
             Check(!Nv12EdgeSampler.TryResolve(960, 540, 960, 960, 960 * 539, big, ref lw, ref lh, out _), "a frame larger than the Y buffer is refused");
@@ -217,11 +218,9 @@ namespace Service
             r = RunPlane(new[] { -7, -7, -7, -7, 0, -7, -7, -7, -7, 0 }, (960, 540), 10);
             Check(r.clean, "a frame resets the error count");
 
-            r = RunPlane(new[] { 0 }, (0, 0), 10);
-            Check(r.clean && r.frames.TrueForAll(IsBlack), "rc 0 with a 0×0 size before any known size: no picture, not a failure");
-
-            r = RunPlane(new[] { 0 }, (2000, 2000), 10);
-            Check(r.clean && r.frames.TrueForAll(IsBlack), "rc 0 with an impossible size: not read, not a failure");
+            r = RunPlane(new[] { 0 }, (2000, 2000), 100);
+            Check(!r.clean && r.status.Failure == CaptureFailure.Hardware && r.plane.Calls == 5 && r.frames.TrueForAll(IsBlack),
+                "rc 0 with a size that can't be read: never read, the strip stays dark, and MaxErrors of them fail the run");
         }
 
         private static void RouterTests()
@@ -239,6 +238,8 @@ namespace Service
             router.Run(CancellationToken.None);
             Check(string.Join(",", calls) == "ppi,plane,plane", "auto: no hardware capture (symbols) → the video plane at once, and on every later run");
             Check(StatusJson.Build(status.WriteJson).Contains("\"backend\":\"videoPlane\""), "status says backend videoPlane");
+            Check(StatusJson.Build(status.WriteJson).Contains("\"failedAttempts\":0") && status.Failure == CaptureFailure.None,
+                "falling back to the video plane is not a failed start");
 
             calls.Clear();
             router = Router(CaptureBackend.Auto, new CaptureStatus(), CaptureFailure.Library, calls);

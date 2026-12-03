@@ -24,7 +24,9 @@ namespace Service
     //   -1   no picture right now (a menu, the TV's own UI, short gaps during playback): normal;
     //   -4   protected video, which the TV keeps from apps;
     //   -95  the implementation library isn't loaded (SecVideoPlane.Load explains why);
-    //   else an error. MaxErrors in a row end the run as failed, and CaptureLoop retries.
+    //   else an error, and so is a 0 with a frame size that can't be read (Nv12EdgeSampler.TryResolve;
+    //   a 0×0 size after a known one is fine). MaxErrors in a row end the run as failed, and
+    //   CaptureLoop retries.
     // Without a picture (-1, -4) the strip goes dark after BlankAfterMs.
     //
     // Tizen-independent, so it is unit-tested in CI.
@@ -90,20 +92,22 @@ namespace Service
                     return false;
                 }
 
-                if (rc == 0 || rc == NoPicture || rc == Protected)
+                if (rc == NoPicture || rc == Protected)
                 {
-                    // rc 0 here: a size that can't be read yet (0×0 before any known size).
                     errors = 0;
                 }
                 else if (++errors >= timing.MaxErrors)
                 {
-                    status.Failed(CaptureFailure.Hardware, Invariant($"video capture failed {errors} times in a row (last code {rc})"));
+                    // rc 0 here: a frame whose size or pitch can't be read (retW × retH, pitches).
+                    status.Failed(CaptureFailure.Hardware, rc == 0
+                        ? Invariant($"video capture returns frames it can't read: {retW}x{retH}, pitch {yPitch}/{cPitch}")
+                        : Invariant($"video capture failed {errors} times in a row (last code {rc})"));
                     return false;
                 }
 
                 if (Environment.TickCount64 - lastPictureTicks >= timing.BlankAfterMs)
                 {
-                    status.Frame(black, callMs, 1, rc == 0 ? 0 : 1, rc);
+                    status.Frame(black, callMs, 1, 1, rc);
                     onFrame(black);
                     frame = black;
                 }

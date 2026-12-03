@@ -13,7 +13,7 @@ echo "$header" | grep -q 'Class: *ELF32' || fail "not ELF32"
 echo "$header" | grep -q 'Machine: *ARM' || fail "not ARM"
 echo "$header" | grep -q 'Type: *DYN' || fail "not a shared object"
 # EABI5 with EF_ARM_ABI_FLOAT_SOFT (0x200); GNU readelf also spells it out, llvm-readelf only shows the flags.
-flags=$(echo "$header" | awk '/Flags:/ { print $2 }')
+flags=$(echo "$header" | awk '/Flags:/ { sub(",", "", $2); print $2 }')   # GNU: "0x5000200, Version5 EABI, ..."
 [ $(( flags & 0xFF000000 )) -eq $(( 0x05000000 )) ] || fail "not EABI5 (flags $flags)"
 [ $(( flags & 0x200 )) -ne 0 ] && [ $(( flags & 0x400 )) -eq 0 ] || fail "not the soft-float ABI (flags $flags)"
 
