@@ -89,7 +89,10 @@ jobs:
       - name: Compile against Tizen API 6 reference assemblies
         run: dotnet build .github/tv-service-check/ServiceCheck.csproj -warnaserror:CS0168,CS0219,CS0162
 
-      - name: Unit tests (edge image, HyperHDR protocol, config, saved outputs, status, commands, capture loop)
+      - name: libtzcapturec stub (32-bit ARM soft-float, three TZCAPTURE_* exports, no dependencies)
+        run: tv/service/native/check.sh
+
+      - name: Unit tests (edge image, HyperHDR protocol, config, saved outputs, status, commands, capture loop, video plane)
         working-directory: .github/tv-service-check/Tests
         run: dotnet run
 

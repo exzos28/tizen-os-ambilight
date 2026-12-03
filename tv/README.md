@@ -78,6 +78,11 @@ service/
   Service_App.cs      App lifecycle, outputs, HTTP event log
   Capture.cs          HW PPI capture loop via libvideoenhance.so → EdgeFrame
   CaptureLoop.cs      Runs capture on its own thread: retries, pause / resume, re-init
+  CaptureRouter.cs    Picks the capture: hardware, or the video plane on TVs without it
+  SecVideoPlane.cs    Video-plane capture via libvideo-capture (loads the libtzcapturec stub)
+  VideoPlaneCapture.cs  Video-plane capture loop: frames, "no picture", failures → EdgeFrame
+  Nv12EdgeSampler.cs  NV12 frame → the same edge samples as the hardware capture
+  native/             libtzcapturec stub: C source, build.sh, check.sh (output in res/)
   Discovery.cs        Background UDP discovery of ESP32s / tools/server.py
   ServiceStatus.cs    Capture state + JSON for the launcher's status
   ServiceCommands.cs  Launcher commands: pause, resume, rediscover, set-outputs, set-capture
@@ -92,6 +97,7 @@ service/
   CaptureSettings.cs  Capture delay: this model's default, the one saved with set-capture
   SettingsFile.cs     Atomic writes of the files the commands save
   res/ambilight.json  Output settings — edit before building
+  res/libtzcapturec.so  The stub, built by native/build.sh
   tizen-manifest.xml  Manifest: on-boot service, contentanalysis privilege
 
 app/

@@ -81,6 +81,39 @@ The functions exist in `libvideoenhance.so` on every tested model, but the measu
 - Delay: 20ms
 - Privilege: `http://developer.samsung.com/privilege/contentanalysis` (Samsung partner)
 
+## Video-plane capture (libvideo-capture)
+
+The fallback for TVs without the hardware PPI ([ARCHITECTURE.md](ARCHITECTURE.md#video-plane-capture-tvs-without-the-hardware-one)).
+
+- **Source**: Hue Sync's `Tizen.TV.System.ContentAnalysis` has a software capture next to the PPI
+  one (`SwCaptureControl`): `secvideo_api_capture_video_main(960, 540, &param)` from
+  `libcapi-video-capture.so` / `libvideo-capture.so.0.1.0`, Y and C buffers of 518400 bytes each,
+  NV12, converted with BT.601 limited-range integer math. The managed wrapper checks the
+  `contentanalysis` privilege (Cynara), so the service calls the library directly.
+- **`secvideo_capture_param`** (32-bit): `0x00` uYSize, `0x04` uCSize, `0x08` ret_width,
+  `0x0c` ret_height, `0x10` pYAddr, `0x14` pCAddr, `0x18` no_lock_no_copy, `0x1c` color_format,
+  `0x20` protected_on, `0x24` 3D mode, `0x28` ret_interlaced, `0x2c` ret_y_pitch,
+  `0x30` ret_c_pitch, then a 64-bit timestamp and more (alignment unverified, unused). Only the
+  four fields Samsung's code sets are written.
+- **Codes**: `0` frame; `-1` no picture (menus, apps, ~0.75 s gaps every 20–40 s in playback);
+  `-4` protected video; `-95` the implementation (`libvideo-capture-impl-sec`) isn't loaded.
+- **`-95` on Tizen 6.0 / 8.0**: `libvideo-capture-impl-sec.so` needs `libtzcapturec.so`, which an
+  app gets EPERM for. Its `TZCAPTURE_*` functions are only used for protected content; ordinary
+  capture is DRM ioctls on `/dev/dri/card1`. A stub of that soname loaded `RTLD_GLOBAL` before the
+  implementation satisfies the loader. The implementation is in `/prd/usr/lib` on Tizen 8 and
+  `/usr/lib/libvideo-capture-impl-sec.so.0.1.0` on 2021 TVs. This also explains the Q6F failure
+  above.
+- **Reported working elsewhere**: 2021 QN800A and Q70A (Tizen 6.0; ~22 ms per call from the TV's
+  own apps, ~57 ms over HDMI, SDR plane), 2023 S90C (Tizen 8, ~33 ms), 2020 TU7000 (Tizen 5.5,
+  without the stub; reports 0×0 every other call). The plane is PQ on a 2025 S84F (Tizen 9).
+  Protected video in the TV's own apps returns `-4`; HDCP sources over HDMI were captured.
+- **Caveats reported**: a Partner certificate is required; after standby a 2021 TV only captured
+  again after a cold boot; killing a process mid-call can leave the TV's scaler stuck until reboot.
+
+Credit: the stub, the `-95` diagnosis and the per-model findings come from
+[TizenAmbilight](https://github.com/RitwickVerma/TizenAmbilight) (MIT): PR #17 by tomarsnap, the
+2021 path fix by rikels, reports by lcshmn and nemus-viride in issue #2.
+
 ## Hue Sync internals (decompiled)
 
 ### Hue Sync Service (package: 2hy8Y93qcx)

@@ -23,6 +23,10 @@ namespace Service
         // Swapped by set-capture (main thread), read by the capture thread before every frame.
         private volatile CaptureSettings _captureSettings;
         private CaptureLoop _capture;
+        // The software capture (TVs without the hardware one); loaded on its first run, capture thread only.
+        private SecVideoPlane _videoPlane;
+        private CaptureFailure _videoPlaneFailure;
+        private string _videoPlaneError;
         private readonly CaptureStatus _captureStatus = new CaptureStatus();
         private StatusPort _statusPort;
         private string _version;   // package version, null if it could not be read
@@ -136,9 +140,14 @@ namespace Service
 
             // First run after 2 s. Right after the TV boots the video processor often isn't ready
             // yet, so failures are retried quickly at first (1, 2, 3, 5, 10 s), then every 30 s.
-            _capture = new CaptureLoop(
+            var modeWarnings = new List<string>();
+            var backend = CaptureRouter.ReadMode(Path.Combine(DirectoryInfo.Resource, Config.OutputConfigFile), modeWarnings);
+            foreach (var w in modeWarnings) SendLog("ConfigWarning", w);
+            SendLog("CaptureBackend", $"mode={backend}");
+            var router = new CaptureRouter(backend,
                 token => Capture.Run(OnFrame, (evt, data) => SendLog(evt, data), _captureStatus, () => _captureSettings.DelayMs, token),
-                _captureStatus, (e, d) => SendLog(e, d), 2000, new[] { 1_000, 2_000, 3_000, 5_000, 10_000, 30_000 });
+                RunVideoPlane, _captureStatus, (e, d) => SendLog(e, d));
+            _capture = new CaptureLoop(router.Run, _captureStatus, (e, d) => SendLog(e, d), 2000, new[] { 1_000, 2_000, 3_000, 5_000, 10_000, 30_000 });
             _capture.Start();
         }
 
@@ -179,6 +188,22 @@ namespace Service
                 esp32 != null ? (Action<Utf8JsonWriter>)esp32.WriteStatus : null,
                 hyperHdr != null ? (Action<Utf8JsonWriter>)hyperHdr.WriteStatus : null,
                 _config, _captureSettings));
+        }
+
+        // The video-plane capture (CaptureRouter): loads the libraries once, then runs until
+        // stopped or failed. A load failure is final for this process and reported on every run.
+        private bool RunVideoPlane(System.Threading.CancellationToken token)
+        {
+            _captureStatus.Starting();
+            if (_videoPlane == null && _videoPlaneError == null)
+                _videoPlane = SecVideoPlane.Load(DirectoryInfo.Resource, (e, d) => SendLog(e, d), out _videoPlaneFailure, out _videoPlaneError);
+            if (_videoPlane == null)
+            {
+                _captureStatus.Failed(_videoPlaneFailure, _videoPlaneError);
+                return false;
+            }
+            return VideoPlaneCapture.Run(_videoPlane, Config.TargetCaptureW, Config.TargetCaptureH, OnFrame,
+                (e, d) => SendLog(e, d), _captureStatus, token);
         }
 
         // Called on the capture thread for every frame; must not block. The outputs can be

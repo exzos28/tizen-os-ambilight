@@ -12,6 +12,14 @@ on:
         description: Release tag to build and attach the package to; empty = artifact only
         type: string
         default: ''
+  # A test package from any branch (artifact only), e.g. for reporters of a TV issue.
+  workflow_dispatch:
+    inputs:
+      capture-backend:
+        description: Bake "captureBackend" into res/ambilight.json (videoPlane = try the video plane on a TV with hardware capture)
+        type: choice
+        options: [auto, ppi, videoPlane]
+        default: auto
 
 jobs:
   package:
@@ -59,6 +67,14 @@ jobs:
           mkdir -p "$TIZEN_SDK-data"
           chmod +x "$TIZEN_SDK"/tools/tizen-core/{tz,tgn,ninja,web-privilege-checker}
           "$TIZEN_SDK/tools/tizen-core/tz" --version
+
+      - name: Set the capture backend
+        if: inputs.capture-backend != '' && inputs.capture-backend != 'auto'
+        env:
+          BACKEND: ${{ inputs.capture-backend }}
+        run: |
+          sed -i "s|^  // \"captureBackend\": \"auto\",|  \"captureBackend\": \"$BACKEND\",|" tv/service/res/ambilight.json
+          grep -q "^  \"captureBackend\": \"$BACKEND\"," tv/service/res/ambilight.json
 
       - name: Build the package
         run: tv/scripts/make_package.sh tv/release
