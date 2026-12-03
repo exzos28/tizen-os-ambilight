@@ -1,5 +1,11 @@
 # tizen-os-ambilight
 
+## 1.4.2
+
+### Patch Changes
+
+- [#50](https://github.com/exzos28/tizen-os-ambilight/pull/50) [`58ff040`](https://github.com/exzos28/tizen-os-ambilight/commit/58ff04035ea6fd8fd91e8033f13ac90b93ebc952) Thanks [@exzos28](https://github.com/exzos28)! - TV app: the remote works on Tizen 5.5 (Chromium 69). The UI rendered once and then froze, because Preact schedules re-renders with `queueMicrotask` (Chromium 71+); the app now adds it, and `Promise.allSettled` (Chromium 76+), when the web engine lacks them ([#37](https://github.com/exzos28/tizen-os-ambilight/issues/37)). The strip preview on Layout keeps its 16:9 shape on engines without `aspect-ratio` (Tizen 5.5–6.0).
+
 ## 1.4.1
 
 ### Patch Changes
