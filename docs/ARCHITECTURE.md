@@ -141,6 +141,20 @@ Defaults: `hCount = 4`, `vCount = 3` → 14 points → 7 batches × 20 ms ≈ 14
 | Slots per cycle  | 2           |
 | HW delay         | 20 ms       |
 
+### AU9000 frame capture (`LegacyCapture.cs`)
+
+When RGB measurement symbols are missing on an ARM32 AU9000, capture falls back to
+`secvideo_api_capture_screen` in `libsec-video-capture.so.0`. Models with working RGB
+measurement keep the PPI path above. This fallback requests a 320 × 180 NV12 frame and
+averages 3 × 3 patches at the same 14 inset positions, preserving the existing clockwise
+`EdgeFrame` and output formats. It does not report PPI hardware conditions (`capture.hw`).
+
+Its interval is at least `100 ms + capture delay` (about 8.3 fps at the default 20 ms);
+changing the saved capture delay adjusts this interval without restarting capture.
+Buffers are reused during a run and released on pause/cancellation. Protected-content
+errors produce a capture failure; they are not bypassed. See the [ABI and real-TV
+validation](RESEARCH.md#au9000-legacy-frame-capture-tizen-60) for the limited source coverage.
+
 ### Event log
 
 `SendLog()` posts JSON events (`CaptureStart`, `HwCondition`, `Frame`, `CaptureError`, …)

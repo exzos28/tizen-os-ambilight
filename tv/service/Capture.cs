@@ -94,7 +94,7 @@ namespace Service
         // this thread); onFrame must not block. Progress and failures also go to status, for
         // the launcher's status panel. delayMs is read before every frame, so a new delay
         // (set-capture) applies from the next frame without re-initialising.
-        public static bool Run(Action<EdgeFrame> onFrame, Action<string, string> log, CaptureStatus status, Func<int> delayMs, CancellationToken token)
+        public static bool Run(Action<EdgeFrame> onFrame, Action<string, string> log, CaptureStatus status, Func<int> delayMs, CancellationToken token, string model = null)
         {
             lock (_runLock)
             {
@@ -121,6 +121,13 @@ namespace Service
                         (getCondition == null ? " get_rgb_measure_condition" : "") +
                         (setPosition == null ? " set_rgb_measure_position" : "") +
                         (getPixel == null ? " get_rgb_measure_pixel" : "");
+                    // This ARM32 ABI has been checked and exercised on the AU9000.
+                    // Keep the existing PPI path for TVs that expose RGB measurement.
+                    if (LegacyCapture.SupportsModel(model))
+                    {
+                        log("CaptureFallback", missing + "; trying legacy frame capture");
+                        return LegacyCapture.Run(onFrame, log, status, delayMs, token);
+                    }
                     log("CaptureError", missing);
                     status.Failed(CaptureFailure.Symbols, missing);
                     return false;

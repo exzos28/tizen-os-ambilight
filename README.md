@@ -47,7 +47,7 @@ The TV finds its controllers on its own. [Architecture](docs/ARCHITECTURE.md) ·
 
 ## Supported TVs
 
-The app installs on Tizen 5.5 and later (2020+ TVs). Capture also needs the picture-measurement hardware that Samsung opened for Hue Sync, so not every model has it.
+The app installs on Tizen 5.5 and later (2020+ TVs). Most models need the picture-measurement hardware that Samsung opened for Hue Sync. AU9000 has a separate frame-capture fallback; its tested sources and limits are listed below. Not every model supports capture.
 
 | Model | Year | Tizen | Status |
 |---|---|---|---|
@@ -57,6 +57,7 @@ The app installs on Tizen 5.5 and later (2020+ TVs). Capture also needs the pict
 | S85D | 2024 | 9.0 | ✅ [#46](https://github.com/exzos28/tizen-os-ambilight/issues/46) |
 | S90C | 2023 | 7.0 | ✅ [#15](https://github.com/exzos28/tizen-os-ambilight/issues/15) |
 | S95B | 2022 | 6.5 | ✅ [#14](https://github.com/exzos28/tizen-os-ambilight/issues/14) |
+| AU9000 | 2021 | 6.0 | ⚠️ UI + local SDR video verified; [details](docs/RESEARCH.md#au9000-legacy-frame-capture-tizen-60), [#54](https://github.com/exzos28/tizen-os-ambilight/issues/54) |
 | BU8000 | 2022 | 6.5 | ❌ [#16](https://github.com/exzos28/tizen-os-ambilight/issues/16) |
 | Q90T | 2020 | 5.5 | ❌ [#38](https://github.com/exzos28/tizen-os-ambilight/issues/38) |
 | Q6F | — | — | ⚠️ [#2](https://github.com/exzos28/tizen-os-ambilight/issues/2) |
