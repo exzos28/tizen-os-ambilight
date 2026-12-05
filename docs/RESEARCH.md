@@ -72,7 +72,7 @@ The current version samples 14 points (4 per horizontal edge, 3 per vertical) fo
 
 ### Hardware availability
 
-The functions exist in `libvideoenhance.so` on every tested model, but the measurement block itself depends on the SoC. On a Q6F (Q4 Lite processor) `ppi_ve_get_rgb_measure_condition` returns an error, so this method does not work there ([#2](https://github.com/exzos28/tizen-os-ambilight/issues/2)). A software fallback through `libcapi-video-capture.so` was looked at and is blocked for now: on that TV the library is present but fails to load from a service app, and it only exports C++ `VideoCapture` methods, which would need a native C shim rather than P/Invoke.
+Even on models that export these functions from `libvideoenhance.so`, availability of the measurement block depends on the SoC. On a Q6F (Q4 Lite processor) `ppi_ve_get_rgb_measure_condition` returns an error, so this method does not work there ([#2](https://github.com/exzos28/tizen-os-ambilight/issues/2)). A software fallback through `libcapi-video-capture.so` was looked at and is blocked for now: on that TV the library is present but fails to load from a service app, and it only exports C++ `VideoCapture` methods, which would need a native C shim rather than P/Invoke.
 
 ### Measured TV parameters
 - Resolution: 3840x2160 (4K)
@@ -156,3 +156,73 @@ vconf:
   memory/screen_analysis/state = 0
   memory/tdm_video/playback_info_scaler_0..3
 ```
+
+
+## AU9000 legacy frame capture (Tizen 6.0)
+
+On UE50AU9000UXRU (2021), firmware T-NKLADEUC-2330.2, none of the three RGB
+measurement symbols is exported by `libvideoenhance.so`, including the `ppi_ve_`,
+`ve_` and `cs_ve_` aliases ([#54](https://github.com/exzos28/tizen-os-ambilight/issues/54)).
+This is a different failure from a present PPI interface returning zero measurement slots.
+
+### Library and ABI
+
+`libvideo-capture-impl-sec.so` fails to load because access to its `libtzcapturec.so`
+dependency is denied, even in a Samsung Partner-signed service. However, the distinct
+older library `libsec-video-capture.so.0` loads and exports a callable C entry point:
+
+```c
+int secvideo_api_capture_screen(int requested_width, int requested_height, void *info);
+```
+
+The ARM32 call layout was inspected in this TV's library and exercised in a separate
+signed diagnostic app. The older C API is also documented by another implementation
+in [HyperTizen PR #8](https://github.com/reisxd/HyperTizen/pull/8). The implementation
+here was written independently; no source code from that GPL project was incorporated.
+
+| Byte offset | ARM32 field |
+|---|---|
+| 0, 4 | Caller-supplied Y and UV buffer capacities, 32-bit integers |
+| 8, 12 | Returned width and height, 32-bit integers |
+| 16, 20 | Caller-supplied Y and UV pointers, 32-bit |
+| 24 | Returned format; 0 was observed for tightly packed NV12 |
+| 28 | Protected/status flag; 0 on the tested sources |
+
+Firmware writes additional fields through offset 60, including a timestamp. A 36-byte
+interop struct is therefore too short. `LegacyCapture` reserves a 128-byte header,
+1 MiB Y buffer and 2 MiB UV buffer with guard regions. These capacities deliberately
+exceed the requested 320 × 180 image. Unexpected dimensions, format or guard changes
+fail capture and disable further native calls for the process. A nonzero return fails
+capture; return -4 or a nonzero protected flag is reported as protected content unavailable.
+
+The observed chroma ordering is U,V (NV12), and known UI patches matched full-range
+BT.601 conversion. Only the edge patches are converted, rather than a full RGB image.
+The fallback is restricted to ARM32 AU9000 model codes and only runs when the existing
+RGB exports are missing. No root access, firmware changes, device configuration or
+additional privileges are used.
+
+### Real-TV validation
+
+Testing used a separate package so the installed Ambilight remained intact. The service
+was signed with a Samsung Partner certificate and ran on the TV's .NET 3.1 runtime.
+
+- A first 320 × 180 frame returned 0 in 37 ms. Twelve repeated native captures returned 0;
+  header and plane guards remained intact.
+- Four known color quadrants and a later permutation were captured in the correct positions,
+  verifying changing frames, U/V ordering and clockwise edge output.
+- A local, unprotected H.264 SDR video played through the TV's HTML5 video element was
+  captured while its playback timestamp advanced. This verifies a decoded video source
+  as well as UI; it does not establish support for other video paths.
+- The complete fork service sent valid 44-byte ESP32 UDP frames (4 horizontal and 3
+  vertical samples per side) to a desktop receiver at about 8.3 fps, with zero failed reads
+  or UDP send errors during an uninterrupted run of more than 4,000 frames (over eight minutes). The physical LED controller was not tested.
+- Three pause/resume cycles stopped the frame counter while paused and resumed with no
+  failed attempts. Changing the saved delay 20 → 100 → 20 ms changed the observed frame
+  interval 120 → 200 → 120 ms without reinitializing capture.
+- Unit tests cover full-range conversion, measured red/blue fixtures, edge orientation
+  and malformed plane dimensions. The service builds against Tizen API 6 references.
+
+Protected streaming apps, HDMI inputs, broadcast TV, HDR and other AU9000 firmware versions
+have **not** been verified. This is not a claim of DRM capture support. The fallback obeys
+capture errors and does not attempt to remove protection. PPI hardware facts in Diagnostics
+remain unavailable on this backend; frame status and live preview use the normal interface.

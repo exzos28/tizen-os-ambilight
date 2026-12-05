@@ -26,6 +26,7 @@ namespace Service
 
             LazyLoadTests();   // first: before anything else touches Google.FlatBuffers
             EdgeImageTests();
+            LegacyYuvTests();
             ProtocolTests();
             ConfigTests();
             CommandConfigTests();
@@ -69,6 +70,48 @@ namespace Service
             StatusJson.Build(w => StatusJson.WriteService(w, "1.0.0", status, null, null, cfg));
             EdgeImage.Render(DistinctFrame(), 16, 9);
             Check(!IsLoaded("Google.FlatBuffers"), "config, set-outputs parsing, status JSON and edge image don't load Google.FlatBuffers");
+        }
+
+        private static void LegacyYuvTests()
+        {
+            LegacyYuv.Pixel(0, 128, 128, out byte r, out byte g, out byte b);
+            Check(r == 0 && g == 0 && b == 0, "legacy NV12 full-range black");
+            LegacyYuv.Pixel(255, 128, 128, out r, out g, out b);
+            Check(r == 255 && g == 255 && b == 255, "legacy NV12 full-range white");
+            LegacyYuv.Pixel(38, 106, 193, out r, out g, out b);
+            Check(r >= 127 && r <= 130 && g == 0 && b == 0, "AU9000 red fixture uses U,V order");
+            LegacyYuv.Pixel(14, 192, 117, out r, out g, out b);
+            Check(r == 0 && g <= 1 && b >= 126 && b <= 129, "AU9000 blue fixture uses U,V order");
+
+            const int w = 320, h = 180;
+            var y = new byte[w * h];
+            var uv = new byte[w * h / 2];
+            byte[] ys = { 38, 72, 14, 115 }, us = { 106, 87, 192, 128 }, vs = { 193, 76, 117, 130 };
+            for (int yy = 0; yy < h; yy++)
+                for (int xx = 0; xx < w; xx++) y[yy * w + xx] = ys[(yy < h / 2 ? 0 : 2) + (xx < w / 2 ? 0 : 1)];
+            for (int yy = 0; yy < h / 2; yy++)
+                for (int xx = 0; xx < w; xx += 2)
+                {
+                    int q = (yy < h / 4 ? 0 : 2) + (xx < w / 2 ? 0 : 1);
+                    uv[yy * w + xx] = us[q]; uv[yy * w + xx + 1] = vs[q];
+                }
+            var frame = LegacyYuv.Edges(y, uv, w, h);
+            var red = new byte[] { 129, 0, 0 };
+            var blue = new byte[] { 0, 0, 128 };
+            Check(Dist(Sample(frame, frame.TopOffset, 0), red) <= 2 &&
+                  Dist(Sample(frame, frame.BottomOffset, 3), blue) <= 2 &&
+                  Dist(Sample(frame, frame.LeftOffset, 0), blue) <= 2 &&
+                  Dist(Sample(frame, frame.LeftOffset, 2), red) <= 2,
+                  "legacy edge order: top L-R, bottom R-L, left B-T");
+            Check(Sample(frame, frame.TopOffset, 3)[1] > 120 && Sample(frame, frame.RightOffset, 0)[1] > 120 &&
+                  Sample(frame, frame.BottomOffset, 0)[0] > 110 && Sample(frame, frame.RightOffset, 2)[0] > 110,
+                  "legacy edge order: right T-B and bottom-right grey");
+            bool rejected = false;
+            try { LegacyYuv.Edges(y, new byte[1], w, h); } catch (ArgumentException) { rejected = true; }
+            Check(rejected, "legacy converter rejects short chroma planes");
+            rejected = false;
+            try { LegacyYuv.Edges(y, uv, 319, h); } catch (ArgumentOutOfRangeException) { rejected = true; }
+            Check(rejected, "legacy converter rejects odd NV12 dimensions");
         }
 
         // ---------------------------------------------------------------- EdgeImage
