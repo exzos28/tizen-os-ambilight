@@ -3,7 +3,7 @@
 
 /**
  * ESP32 settings (protocol/schemas/esp32/settings.schema.json): valid range and the value of a
- * fresh device. The device clamps out-of-range values (except `ip_octet`, which it rejects).
+ * fresh device. The device clamps out-of-range values (except `ip_octet` and `data_pin`, which it rejects).
  * Write-only settings (passwords) are left out.
  */
 export const limits = {
@@ -64,4 +64,10 @@ export const limits = {
   pixel_watts: { min: 0.05, max: 5, default: 0.72, unit: 'W' },
   /** Lighting on. false: the strip stays dark and UDP frames are ignored, in both modes. */
   power: { default: true },
+  /**
+   * ESP32 GPIO that drives the strip's data line. Output-capable pins only (not 0, 1, 3, the flash
+   * pins 6–11, the strapping pin 12, which stops the boot if the strip holds it high, or the
+   * input-only 34–39). Applied after a restart.
+   */
+  data_pin: { min: 2, max: 33, default: 23 },
 } as const

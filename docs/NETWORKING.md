@@ -107,7 +107,7 @@ The service sends events to every discovered host. Only `tools/server.py` listen
 
 ## ESP32 HTTP API
 
-Schemas: [`protocol/schemas/esp32/`](../protocol/schemas/esp32/). All `POST` endpoints take `application/x-www-form-urlencoded` bodies and return `{"message": "..."}`. Omitted or non-numeric fields keep their current value; out-of-range values are clamped. The exceptions are `led_mode`, `power` and `ip_octet`: an invalid value is rejected with HTTP 400 and `{"message": "<reason>"}`, and nothing from that request is saved. Changes persist in NVS unless noted otherwise.
+Schemas: [`protocol/schemas/esp32/`](../protocol/schemas/esp32/). All `POST` endpoints take `application/x-www-form-urlencoded` bodies and return `{"message": "..."}`. Omitted or non-numeric fields keep their current value; out-of-range values are clamped. The exceptions are `led_mode`, `power`, `ip_octet` and `data_pin`: an invalid value is rejected with HTTP 400 and `{"message": "<reason>"}`, and nothing from that request is saved. Changes persist in NVS unless noted otherwise.
 
 | Method | Path | Fields | Effect |
 |--------|------|--------|--------|
@@ -122,7 +122,7 @@ Schemas: [`protocol/schemas/esp32/`](../protocol/schemas/esp32/). All `POST` end
 | POST | `/save/power` | `power` (required: exactly `0` = off or `1` = on; missing or anything else → HTTP 400 `{"message": "power must be 0 or 1"}` and nothing is saved) | Lighting on/off. Off: the strip is dark in both modes and UDP frames are ignored; brightness, color and mode are kept. The calibration preview and `/identify` still light the strip, then it returns to dark |
 | POST | `/identify` | — | Blinks the whole strip white 3 times over 2 s (including LEDs a longer calibration preview left lit), then restores the previous output. Settings changed meanwhile are applied but shown only when the blink ends. Not saved |
 | POST | `/restart` | — | Replies, then restarts the ESP32 about 0.5 s later |
-| POST | `/save/network` | `wifi_ssid`, `wifi_pass`, `ota_host`, `ota_pass` (empty passwords keep the current ones), `ip_octet` (0 = DHCP, 1–254; anything else → HTTP 400 and nothing is saved) | Saves and **restarts** the ESP32 |
+| POST | `/save/network` | `wifi_ssid`, `wifi_pass`, `ota_host`, `ota_pass` (empty passwords keep the current ones), `ip_octet` (0 = DHCP, 1–254; anything else → HTTP 400 and nothing is saved), `data_pin` (strip data GPIO: 2, 4, 5, 13–19, 21–23, 25–27, 32 or 33; anything else → HTTP 400 and nothing is saved) | Saves and **restarts** the ESP32 |
 
 **Settings revision:** `config_rev` in `GET /metrics` (uint32) lets clients notice changes made by another client (e.g. the TV launcher and the web UI on a phone) from the metrics they already poll. It starts at a random value at boot and goes up by one after every successful `POST /save/leds`, `/save/mode`, `/save/power`, `/save/calibration` and `/save/network` (just before the restart), even if the values didn't change. `/preview/calibration`, `/identify`, `/restart` and rejected requests (HTTP 400) don't change it. Compare it for equality only: when it differs from the value seen last, re-read `GET /config`. The random start means a value cached before a reboot almost never matches by accident.
 

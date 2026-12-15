@@ -52,6 +52,6 @@ nc <esp32-ip> 2323        # remote log over Telnet
 
 | Constant | File | See |
 |----------|------|-----|
-| `LED_PIN`, `MAX_LEDS` | `src/LEDController.h` | [HARDWARE.md](../docs/HARDWARE.md#notes) |
-| Color order (`addLeds<WS2811, LED_PIN, BRG>`) | `src/LEDController.cpp` | [HARDWARE.md](../docs/HARDWARE.md#led-color-order) |
+| `MAX_LEDS` | `src/LEDController.h` | [HARDWARE.md](../docs/HARDWARE.md#notes) |
+| Color order (`addLeds<WS2811, …, BRG>`) | `src/LEDController.cpp` | [HARDWARE.md](../docs/HARDWARE.md#led-color-order) |
 | `UDP_PORT` | `src/UDPReceiver.h` | [NETWORKING.md](../docs/NETWORKING.md#ports) |

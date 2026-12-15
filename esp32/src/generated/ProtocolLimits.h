@@ -66,8 +66,8 @@ constexpr uint16_t    CORS_PREFLIGHT_STATUS = 204;                  // HTTP stat
 
 // ----------------------------------------------------------------------------
 // ESP32 settings (protocol/schemas/esp32/settings.schema.json)
-// _MIN / _MAX: valid range (the device clamps out-of-range values, except IP_OCTET, which
-// it rejects). _DEFAULT: value of a fresh device.
+// _MIN / _MAX: valid range (the device clamps out-of-range values, except IP_OCTET and
+// DATA_PIN, which it rejects). _DEFAULT: value of a fresh device.
 
 // wifi_ssid: Wi-Fi network the device joins in station mode. Empty: no network, the device opens
 // the setup access point.
@@ -110,6 +110,7 @@ constexpr uint8_t LED_MODE_MAX     = 1;
 constexpr uint8_t LED_MODE_DEFAULT = 1;
 constexpr uint8_t LED_MODE_PLAIN   = 0; // Static color; UDP frames are ignored.
 constexpr uint8_t LED_MODE_DYNAMIC = 1; // UDP frames from the TV drive the strip (follows the picture).
+constexpr uint8_t LED_MODE_VALUES[] = {0, 1};
 
 // led_top: LEDs along the top edge.
 constexpr uint8_t LED_TOP_MIN     = 0;
@@ -139,6 +140,7 @@ constexpr uint8_t START_CORNER_TOP_LEFT     = 0; // Top-left corner.
 constexpr uint8_t START_CORNER_TOP_RIGHT    = 1; // Top-right corner.
 constexpr uint8_t START_CORNER_BOTTOM_RIGHT = 2; // Bottom-right corner.
 constexpr uint8_t START_CORNER_BOTTOM_LEFT  = 3; // Bottom-left corner.
+constexpr uint8_t START_CORNER_VALUES[] = {0, 1, 2, 3};
 
 // clockwise: Strip direction from the start corner, as seen from the front.
 constexpr bool CLOCKWISE_DEFAULT = true;
@@ -189,5 +191,31 @@ constexpr float PIXEL_WATTS_DEFAULT = 0.72f;
 
 // power: Lighting on. false: the strip stays dark and UDP frames are ignored, in both modes.
 constexpr bool POWER_DEFAULT = true;
+
+// data_pin: ESP32 GPIO that drives the strip's data line. Output-capable pins only (not 0, 1, 3,
+// the flash pins 6–11, the strapping pin 12, which stops the boot if the strip holds it high, or
+// the input-only 34–39). Applied after a restart.
+constexpr uint8_t DATA_PIN_MIN     = 2;
+constexpr uint8_t DATA_PIN_MAX     = 33;
+constexpr uint8_t DATA_PIN_DEFAULT = 23;
+constexpr uint8_t DATA_PIN_GPIO2   = 2;
+constexpr uint8_t DATA_PIN_GPIO4   = 4;
+constexpr uint8_t DATA_PIN_GPIO5   = 5;
+constexpr uint8_t DATA_PIN_GPIO13  = 13;
+constexpr uint8_t DATA_PIN_GPIO14  = 14;
+constexpr uint8_t DATA_PIN_GPIO15  = 15;
+constexpr uint8_t DATA_PIN_GPIO16  = 16;
+constexpr uint8_t DATA_PIN_GPIO17  = 17;
+constexpr uint8_t DATA_PIN_GPIO18  = 18;
+constexpr uint8_t DATA_PIN_GPIO19  = 19;
+constexpr uint8_t DATA_PIN_GPIO21  = 21;
+constexpr uint8_t DATA_PIN_GPIO22  = 22;
+constexpr uint8_t DATA_PIN_GPIO23  = 23;
+constexpr uint8_t DATA_PIN_GPIO25  = 25;
+constexpr uint8_t DATA_PIN_GPIO26  = 26;
+constexpr uint8_t DATA_PIN_GPIO27  = 27;
+constexpr uint8_t DATA_PIN_GPIO32  = 32;
+constexpr uint8_t DATA_PIN_GPIO33  = 33;
+constexpr uint8_t DATA_PIN_VALUES[] = {2, 4, 5, 13, 14, 15, 16, 17, 18, 19, 21, 22, 23, 25, 26, 27, 32, 33};
 
 }  // namespace protocol

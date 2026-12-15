@@ -21,5 +21,6 @@
   "wb_b": 255,
   "power_limit_w": 0,
   "pixel_watts": 0.72,
-  "power": true
+  "power": true,
+  "data_pin": 23
 }

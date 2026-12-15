@@ -1,6 +1,7 @@
 #include "Config.h"
 #include <esp_system.h>   // esp_random()
 #include "generated/ProtocolLimits.h"   // defaults and ranges, generated from protocol/
+#include "DataPin.h"
 
 using namespace protocol;
 
@@ -39,6 +40,7 @@ void Config::begin() {
     smoothingMs   = _prefs.getUShort("smooth_ms",  SMOOTHING_MS_DEFAULT);
     powerLimitW   = _prefs.getUShort("pwr_limit",  POWER_LIMIT_W_DEFAULT);
     pixelWatts    = _prefs.getFloat ("px_watts",   PIXEL_WATTS_DEFAULT);
+    dataPin       = _prefs.getUChar ("data_pin",   DATA_PIN_DEFAULT);
     sanitize();
 }
 
@@ -57,6 +59,7 @@ void Config::sanitize() {
     // Whether the address fits the network (router's own address, broadcast, subnet) is
     // checked at connect time against the real gateway and mask — see StaticIp.h.
     if (preferredLastOctet > IP_OCTET_MAX) preferredLastOctet = 0;
+    dataPin = DataPin::sanitize(dataPin);
 }
 
 void Config::reset() {
@@ -93,5 +96,6 @@ void Config::save() {
     _prefs.putUShort("smooth_ms",   smoothingMs);
     _prefs.putUShort("pwr_limit",   powerLimitW);
     _prefs.putFloat ("px_watts",    pixelWatts);
+    _prefs.putUChar ("data_pin",    dataPin);
     _revision++;
 }

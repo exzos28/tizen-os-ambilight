@@ -60,7 +60,10 @@ export interface CalibrationRequest {
 // ------------------------------------------------------------------------------------------------
 // esp32/config-response.schema.json
 
-/** GET /config — every setting (passwords are never returned) plus `max_leds`. */
+/**
+ * GET /config — every setting (passwords are never returned) plus `max_leds`. `data_pin` is
+ * missing from firmware before 1.5.0 (the strip was always on GPIO 23).
+ */
 export interface Esp32Config {
   /**
    * Wi-Fi network the device joins in station mode. Empty: no network, the device opens the setup
@@ -239,6 +242,14 @@ export interface Esp32Config {
    * @default true
    */
   power: boolean
+  /**
+   * ESP32 GPIO that drives the strip's data line. Output-capable pins only (not 0, 1, 3, the flash
+   * pins 6–11, the strapping pin 12, which stops the boot if the strip holds it high, or the
+   * input-only 34–39). Applied after a restart.
+   *
+   * @default 23
+   */
+  data_pin?: DataPin
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -467,8 +478,9 @@ export interface SaveModeRequest {
 /**
  * POST /save/network body (application/x-www-form-urlencoded; shown here as the values before
  * encoding). Omitted fields keep their value; empty passwords keep the current ones. An `ip_octet`
- * outside 0–254 (or not a number) is rejected with HTTP 400 and nothing is saved. On success the
- * device replies with Esp32Message and restarts.
+ * outside 0–254 or a `data_pin` that isn't one of the allowed GPIOs (or not a number) is rejected
+ * with HTTP 400 and nothing is saved. On success the device replies with Esp32Message and
+ * restarts.
  */
 export interface SaveNetworkRequest {
   /**
@@ -509,6 +521,14 @@ export interface SaveNetworkRequest {
    * @default 245
    */
   ip_octet?: number
+  /**
+   * ESP32 GPIO that drives the strip's data line. Output-capable pins only (not 0, 1, 3, the flash
+   * pins 6–11, the strapping pin 12, which stops the boot if the strip holds it high, or the
+   * input-only 34–39). Applied after a restart.
+   *
+   * @default 23
+   */
+  data_pin?: DataPin
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -561,6 +581,37 @@ export const StartCorner = {
   bottomRight: 2,
   /** Bottom-left corner. */
   bottomLeft: 3,
+} as const
+
+/**
+ * ESP32 GPIO that drives the strip's data line. Output-capable pins only (not 0, 1, 3, the flash
+ * pins 6–11, the strapping pin 12, which stops the boot if the strip holds it high, or the
+ * input-only 34–39). Applied after a restart.
+ *
+ * @default 23
+ */
+export type DataPin = 2 | 4 | 5 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 21 | 22 | 23 | 25 | 26 | 27 | 32 | 33
+
+/** DataPin values by name. */
+export const DataPin = {
+  gpio2: 2,
+  gpio4: 4,
+  gpio5: 5,
+  gpio13: 13,
+  gpio14: 14,
+  gpio15: 15,
+  gpio16: 16,
+  gpio17: 17,
+  gpio18: 18,
+  gpio19: 19,
+  gpio21: 21,
+  gpio22: 22,
+  gpio23: 23,
+  gpio25: 25,
+  gpio26: 26,
+  gpio27: 27,
+  gpio32: 32,
+  gpio33: 33,
 } as const
 
 // ------------------------------------------------------------------------------------------------

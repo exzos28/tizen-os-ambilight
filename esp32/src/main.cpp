@@ -66,7 +66,7 @@ void setup() {
     // 5. LED strip. repaint() applies the power/mode rules: the static color in plain mode,
     // dark with the lighting off and in dynamic mode until the first frame arrives.
     auto& leds = LEDController::instance();
-    leds.begin(cfg.numLeds, cfg.brightness);
+    leds.begin(cfg.numLeds, cfg.brightness, cfg.dataPin);
     leds.repaint();
 
     // 6. Web configuration portal.

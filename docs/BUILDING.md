@@ -44,7 +44,7 @@ Tools: soldering iron, multimeter.
 2. Jack → strip plug (+12 V, GND) and → converter input.
 3. **Measure the converter output: 5.0 V**, before connecting the ESP32.
 4. Converter → ESP32 **5V/VIN** and **GND**, 100 µF across it.
-5. ESP32 **GPIO 23** → 330 Ω → strip data.
+5. ESP32 **GPIO 23** → 330 Ω → strip data. (Another output pin works too: set it in the web app under *Device* → *LED strip*.)
 
 <img src="media/controller.jpg" width="420" alt="Finished controller in a box">
 

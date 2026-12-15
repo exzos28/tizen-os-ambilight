@@ -575,7 +575,7 @@ Otherwise a bottom tab bar with four tabs (the URL hash keeps the tab: `#home`, 
 | Home | Problem banner (no frames for 30 s while following the picture, power limit dimming, controller not answering); *Lighting* switch; *Brightness*; *Mode*: Follow the picture / Static color with the TV's six swatches and a custom color; live status: receiving from the TV (`last_frame_ms` < 2 s) with frames and age, estimated strip power, Wi-Fi signal | `POST /save/power`, `/save/leds` (brightness, color; 300 ms after the last change), `/save/mode`; `GET /metrics` every 2 s while the page is visible, `GET /status` every 10 s |
 | Picture | Gamma, saturation, white balance R/G/B, *Reset color to defaults*; power limit and one LED's power, power used now | `POST /save/leds` |
 | Layout | Strip diagram (corners: start, sides: direction, colored as the preview lights them), LEDs per side, *Light up the strip*, *Save layout* | `POST /preview/calibration` 400 ms after each change, `POST /save/calibration` on save |
-| Device | Firmware, uptime, memory, Wi-Fi; *Blink to identify*; *Restart* (after a confirmation); Wi-Fi, fixed address, OTA name and password | `POST /identify`, `/restart`, `/save/network` |
+| Device | Firmware, uptime, memory, Wi-Fi; *Blink to identify*; *Restart* (after a confirmation); Wi-Fi, fixed address, OTA name and password, the strip's data pin | `POST /identify`, `/restart`, `/save/network` |
 
 Settings are saved to NVS on change; `Config::sanitize()` clamps them to
 valid ranges on every load and save. Every `Config::save()` (one per successful save
@@ -651,3 +651,4 @@ Stored in the `ambilight` NVS namespace, editable in the web UI (`esp32/src/Conf
 | `preferredLastOctet` | `ip_octet` | 245 | Static IP last octet in the router's subnet; 0 = DHCP; valid 0–254 (checked against the real gateway/mask at connect) |
 | `powerLimitW` | `power_limit_w` | 0 | Max estimated strip power in W; 0 = no limit (0–2000) |
 | `pixelWatts` | `pixel_watts` | 0.72 | Power of one LED pixel at full white, W (0.05–5) |
+| `dataPin` | `data_pin` | 23 | GPIO of the strip data line (output pins only: 2, 4, 5, 13–19, 21–23, 25–27, 32, 33). Saved with `POST /save/network`, applied after the restart |

@@ -178,6 +178,31 @@
       "type": "boolean",
       "default": true,
       "description": "Lighting on. false: the strip stays dark and UDP frames are ignored, in both modes."
+    },
+    "data_pin": {
+      "title": "DataPin",
+      "description": "ESP32 GPIO that drives the strip's data line. Output-capable pins only (not 0, 1, 3, the flash pins 6–11, the strapping pin 12, which stops the boot if the strip holds it high, or the input-only 34–39). Applied after a restart.",
+      "default": 23,
+      "oneOf": [
+        { "const": 2, "title": "gpio2" },
+        { "const": 4, "title": "gpio4" },
+        { "const": 5, "title": "gpio5" },
+        { "const": 13, "title": "gpio13" },
+        { "const": 14, "title": "gpio14" },
+        { "const": 15, "title": "gpio15" },
+        { "const": 16, "title": "gpio16" },
+        { "const": 17, "title": "gpio17" },
+        { "const": 18, "title": "gpio18" },
+        { "const": 19, "title": "gpio19" },
+        { "const": 21, "title": "gpio21" },
+        { "const": 22, "title": "gpio22" },
+        { "const": 23, "title": "gpio23" },
+        { "const": 25, "title": "gpio25" },
+        { "const": 26, "title": "gpio26" },
+        { "const": 27, "title": "gpio27" },
+        { "const": 32, "title": "gpio32" },
+        { "const": 33, "title": "gpio33" }
+      ]
     }
   }
 }

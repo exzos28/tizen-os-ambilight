@@ -1,14 +1,15 @@
 // Device: the controller itself (firmware, uptime, memory, Wi-Fi signal), Blink to identify,
-// Restart, and the network / OTA settings (saving them restarts the controller).
+// Restart, and the network / OTA settings and the strip's data pin (saving them restarts the
+// controller).
 
 import { useState } from 'preact/hooks'
-import { limits } from '@ambilight/protocol'
+import { type DataPin, limits } from '@ambilight/protocol'
 import { BlinkIcon, Button, Card, RefreshIcon, StatusLine, StatusList } from '@ambilight/ui'
 import { errorText, esp } from '../api'
 import { Field } from '../components/controls'
 import type { Ctl } from '../ctl'
 import { duration, kb, signal, subnetPrefix } from '../format'
-import { OCTET, networkRequest, parseOctet } from '../network'
+import { DATA_PINS, OCTET, networkRequest, parseOctet } from '../network'
 
 export function Device({ ctl }: { ctl: Ctl }) {
   const { status, metrics: m } = ctl
@@ -65,6 +66,7 @@ function NetworkForm({ ctl }: { ctl: Ctl }) {
   const [octet, setOctet] = useState(String(cfg.ip_octet))
   const [host, setHost] = useState(cfg.ota_host)
   const [otaPass, setOtaPass] = useState('')
+  const [pin, setPin] = useState<DataPin>(cfg.data_pin ?? limits.data_pin.default)
   const [saving, setSaving] = useState(false)
   const n = parseOctet(octet)
   const prefix = subnetPrefix(ctl.status?.gateway) ?? 'x.x.x.'
@@ -74,7 +76,7 @@ function NetworkForm({ ctl }: { ctl: Ctl }) {
     if (n === null) return
     setSaving(true)
     try {
-      const res = await esp.saveNetwork(networkRequest({ ssid, pass, host, otaPass, octet: n }))
+      const res = await esp.saveNetwork(networkRequest({ ssid, pass, host, otaPass, octet: n, dataPin: pin }))
       ctl.notify(res.message)
     } catch (err) {
       ctl.notify(`Not saved: ${errorText(err)}`, 'bad')
@@ -112,8 +114,18 @@ function NetworkForm({ ctl }: { ctl: Ctl }) {
         </Field>
       </Card>
 
+      <Card title="LED strip" aside={<span class="ui-muted">Wiring</span>}>
+        <Field label="Data pin" hint={pin === limits.data_pin.default
+          ? `GPIO ${limits.data_pin.default}, as in the build guide.`
+          : 'For a ready-made board, use the pin its strip output is wired to.'}>
+          <select class="input" value={pin} onChange={(e) => setPin(Number(e.currentTarget.value) as DataPin)}>
+            {DATA_PINS.map((p) => <option key={p} value={p}>GPIO {p}{p === limits.data_pin.default ? ' (default)' : ''}</option>)}
+          </select>
+        </Field>
+      </Card>
+
       <Button type="submit" variant="primary" block disabled={saving || ctl.offline || n === null}>{saving ? 'Saving…' : 'Save and restart'}</Button>
-      <p class="ui-muted center">The controller restarts to apply network settings.</p>
+      <p class="ui-muted center">The controller restarts to apply these settings.</p>
     </form>
   )
 }

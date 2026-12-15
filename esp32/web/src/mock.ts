@@ -33,6 +33,7 @@ export function createMockClient(scenario: MockScenario): Esp32Client {
     led_top: 10, led_right: 6, led_bottom: 10, led_left: 6, start_corner: 0, clockwise: true,
     gamma: 2.2, saturation: 1.2, smoothing_ms: 200, wb_r: 255, wb_g: 236, wb_b: 214,
     power_limit_w: scenario === 'limited' ? 10 : 60, pixel_watts: 0.72, power: true,
+    data_pin: limits.data_pin.default,
   }
   const status: Esp32Status = ap
     ? { version: '1.2.0', ip: '192.168.4.1', mode: 'AP', ssid: 'ambilight-setup', rssi: 0, connected: false, gateway: '0.0.0.0' }
@@ -79,6 +80,7 @@ export function createMockClient(scenario: MockScenario): Esp32Client {
       if (b.wifi_ssid) config.wifi_ssid = b.wifi_ssid
       if (b.ota_host) config.ota_host = b.ota_host
       if (b.ip_octet !== undefined) config.ip_octet = b.ip_octet
+      if (b.data_pin !== undefined) config.data_pin = b.data_pin
       return ok('Network settings saved. Restarting…')
     },
     savePower: (b) => { config.power = b.power === 1; configRev++; return ok('Power saved.') },
