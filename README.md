@@ -53,12 +53,14 @@ The app installs on Tizen 5.5 and later (2020+ TVs). Capture also needs the pict
 |---|---|---|---|
 | S95H | 2026 | 9.0 | ✅ [#36](https://github.com/exzos28/tizen-os-ambilight/issues/36) |
 | S90H | 2026 | 10.0 | ✅ [#35](https://github.com/exzos28/tizen-os-ambilight/issues/35) |
+| S85H | 2026 | — | ✅ [#56](https://github.com/exzos28/tizen-os-ambilight/issues/56) |
 | QN90D · QN92D · Q60D | 2024 | 8.0 – 9.0 | ✅ |
 | S85D | 2024 | 9.0 | ✅ [#46](https://github.com/exzos28/tizen-os-ambilight/issues/46) |
 | S90C | 2023 | 7.0 | ✅ [#15](https://github.com/exzos28/tizen-os-ambilight/issues/15) |
 | S95B | 2022 | 6.5 | ✅ [#14](https://github.com/exzos28/tizen-os-ambilight/issues/14) |
 | BU8000 | 2022 | 6.5 | ❌ [#16](https://github.com/exzos28/tizen-os-ambilight/issues/16) |
 | Q90T | 2020 | 5.5 | ❌ [#38](https://github.com/exzos28/tizen-os-ambilight/issues/38) |
+| Q8FA | — | — | ✅ [#63](https://github.com/exzos28/tizen-os-ambilight/issues/63) |
 | Q6F | — | — | ⚠️ [#2](https://github.com/exzos28/tizen-os-ambilight/issues/2) |
 
 [Install the app](#install-the-tv-app) — its home screen tells you whether your TV works. [Report it](docs/CONTRIBUTING.md) either way.
