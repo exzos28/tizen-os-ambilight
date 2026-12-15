@@ -42,6 +42,10 @@ For more detail — or if the launcher shows nothing useful:
 
 `HwCondition` shows what the hardware reports (`ret=0 blocks=2 blockSize=16x16 full=3840x2160 delay=20ms` on working TVs). A non-zero `ret` or `blocks=0` means the measurement block is not available on that processor.
 
+### When I ask you something
+
+If I ask you to test a build or answer a question, the issue gets the *waiting for author* label. It goes away when you reply. With no reply for two weeks the issue is closed automatically; reopen it whenever you get to it.
+
 ## Pull requests
 
 - Keep changes focused; one feature or fix per PR.

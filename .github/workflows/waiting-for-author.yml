@@ -1,0 +1,97 @@
+# Issues labelled "waiting for author" get two weeks for the author's reply:
+#  - a comment by the issue's author removes the label (on the comment, and in the daily run
+#    in case that event was missed);
+#  - with no reply 14 days after the label was added, or after the maintainer's last comment
+#    since then (a follow-up question restarts the clock), the daily run closes the issue as
+#    not planned with a short note. Reopening it is up to the author. Issues opened by a
+#    maintainer are left alone.
+name: Waiting for author
+
+on:
+  issue_comment:
+    types: [created]
+  schedule:
+    - cron: '17 6 * * *'   # daily, 06:17 UTC
+  workflow_dispatch:
+    inputs:
+      dry-run:
+        description: Only log what would be closed
+        type: boolean
+        default: false
+
+permissions:
+  issues: write
+
+concurrency: ${{ github.workflow }}
+
+env:
+  LABEL: waiting for author
+  DAYS: '14'
+
+jobs:
+  author-replied:
+    if: >-
+      github.event_name == 'issue_comment' &&
+      !github.event.issue.pull_request &&
+      github.event.comment.user.login == github.event.issue.user.login &&
+      contains(github.event.issue.labels.*.name, 'waiting for author')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/github-script@v7
+        with:
+          script: |
+            await github.rest.issues.removeLabel({
+              ...context.repo, issue_number: context.issue.number, name: process.env.LABEL,
+            })
+            core.info(`#${context.issue.number}: the author replied, label removed`)
+
+  deadline:
+    if: github.event_name != 'issue_comment'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/github-script@v7
+        env:
+          DRY_RUN: ${{ inputs.dry-run || false }}
+        with:
+          script: |
+            const label = process.env.LABEL
+            const days = Number(process.env.DAYS)
+            const dryRun = process.env.DRY_RUN === 'true'
+            const maintainer = new Set(['OWNER', 'MEMBER', 'COLLABORATOR'])
+            const now = Date.now()
+
+            const issues = await github.paginate(github.rest.issues.listForRepo, {
+              ...context.repo, state: 'open', labels: label, per_page: 100,
+            })
+            for (const issue of issues.filter((i) => !i.pull_request)) {
+              const n = issue.number
+              if (maintainer.has(issue.author_association)) { core.info(`#${n}: opened by a maintainer, skipped`); continue }
+              const events = await github.paginate(github.rest.issues.listEventsForTimeline, {
+                ...context.repo, issue_number: n, per_page: 100,
+              })
+              const labelled = events.filter((e) => e.event === 'labeled' && e.label?.name === label).at(-1)
+              if (!labelled) { core.info(`#${n}: no labelled event, skipped`); continue }
+              const since = new Date(labelled.created_at).getTime()
+              const comments = events.filter((e) => e.event === 'commented' && new Date(e.created_at).getTime() >= since)
+
+              // The clock starts at the label or the maintainer's last comment after it, whichever
+              // is later: adding the label again to a labelled issue leaves no event.
+              const asked = comments.filter((c) => maintainer.has(c.author_association))
+                .reduce((t, c) => Math.max(t, new Date(c.created_at).getTime()), since)
+              if (comments.some((c) => c.user?.login === issue.user.login && new Date(c.created_at).getTime() > asked)) {
+                core.info(`#${n}: the author replied, label removed`)
+                if (!dryRun) await github.rest.issues.removeLabel({ ...context.repo, issue_number: n, name: label })
+                continue
+              }
+
+              const waited = (now - asked) / 86_400_000
+              if (waited < days) { core.info(`#${n}: waiting ${waited.toFixed(1)} of ${days} days`); continue }
+
+              core.info(`#${n}: no reply for ${waited.toFixed(1)} days, closing`)
+              if (dryRun) continue
+              await github.rest.issues.createComment({
+                ...context.repo, issue_number: n,
+                body: `Closing since there has been no reply for ${days} days. Feel free to reopen it when you get a chance to test or answer.`,
+              })
+              await github.rest.issues.update({ ...context.repo, issue_number: n, state: 'closed', state_reason: 'not_planned' })
+            }
