@@ -36,6 +36,7 @@ namespace Service
             CaptureSettingsTests();
             CaptureLoopTests();
             VideoPlaneTests();
+            ParallelCaptureTests();
             WriteSamples("out");
             WriteContractSamples(Path.Combine("out", "contract"));
 
@@ -858,6 +859,7 @@ namespace Service
             running.SetPaused(true);
             var invalidPort = OutputConfig.Parse(@"{ ""esp32"": { ""enabled"": false }, ""hyperhdr"": { ""enabled"": true, ""host"": ""10.0.0.5"", ""port"": 70000 } }");
             Write("status.paused.json", ServiceText("1.2.0", running, null, null, invalidPort));
+            Write("status.sources.json", SourcesStatusSample(esp32.WriteStatus, package));
 
             var failed = new CaptureStatus();
             failed.Starting();

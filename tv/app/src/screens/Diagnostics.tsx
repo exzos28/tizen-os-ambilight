@@ -101,6 +101,10 @@ function reportLog(app: string | null, status: ServiceStatus | null): string {
   } else if (c) {
     lines.push(`Capture ${c.state}${c.backend ? ` backend=${c.backend}` : ''}${c.frameMs != null ? ` frameMs=${c.frameMs} reads=${c.reads} badReads=${c.badReads} lastBadRet=${c.lastBadRet}` : ''}`);
   }
+  // One line per capture running side by side (services 1.5.0+); no counters, so the QR code stays put.
+  for (const s of c?.sources ?? []) {
+    lines.push(`Source ${s.name} ${s.state}${s.chosen ? ' chosen' : ''}${s.failure ? ` failure=${s.failure}` : ''}${s.picture === false ? ` noPicture ret=${s.lastBadRet}` : ''}`);
+  }
   return lines.join('\n');
 }
 

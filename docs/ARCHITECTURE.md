@@ -55,13 +55,14 @@ wiring in [HARDWARE.md](HARDWARE.md).
    quick attempts, then every 10 s; once hosts are known it re-probes every 30 s, so new
    controllers and IP changes are picked up while streaming. A host is dropped after
    2 minutes without a reply.
-3. Starts the enabled outputs and, after 2 s, the capture loop (`Capture.Run()`, or the
-   [video plane](#video-plane-capture-tvs-without-the-hardware-one) on TVs without the hardware
-   capture; `CaptureRouter.cs` picks, `CaptureLoop.cs` runs and restarts it on its own thread). Capture does **not** wait for
-   discovery — frames go to whichever outputs have somewhere to send.
-4. If capture fails (library or symbols missing, invalid HW condition), retries after
-   1, 2, 3, 5 and 10 s (the video processor is often not ready right after the TV boots), then
-   every 30 s.
+3. Starts the enabled outputs and, after 2 s, the captures ([Parallel capture](#parallel-capture):
+   the hardware capture `Capture.Run()`, joined by the
+   [video plane](#video-plane-capture) when it has no picture; `CaptureSources.cs` runs each on
+   its own `CaptureLoop.cs` thread). Capture does **not** wait for discovery — frames go to
+   whichever outputs have somewhere to send.
+4. If a capture fails with an invalid HW condition, it is retried after 1, 2, 3, 5 and 10 s
+   (the video processor is often not ready right after the TV boots), then every 30 s. A capture
+   the TV lacks (library or symbols missing) is not retried.
 5. AppControl `command=start` (the launcher's *Start*, shown while the service is not
    running) probes for hosts, reconnects HyperHDR and re-initialises capture (re-reading the
    hardware condition) immediately, also ending a pause; `command=stop` exits the service.
@@ -133,33 +134,66 @@ left:   vCount points  (bottom → top)
 Defaults: `hCount = 4`, `vCount = 3` → 14 points → 7 batches × 20 ms ≈ 140 ms/frame
 (~7 fps; ~4 fps at 35 ms). Raw values are 10-bit and are shifted to 8-bit before sending.
 
-### Video-plane capture (TVs without the hardware one)
+### Parallel capture
 
-Some TVs have no hardware PPI: `libvideoenhance.so` lacks the `rgb_measure` functions (2021 and
-older budget models, e.g. AU7600) or answers with an error. On those, `CaptureRouter` runs the
-software capture instead (`SecVideoPlane.cs`, `VideoPlaneCapture.cs`, `Nv12EdgeSampler.cs`):
+Whether a capture gives a picture depends on what is on screen, not only on the TV, so the
+service runs its captures side by side and picks per frame whose colors go out
+(`CaptureSources.cs`, `FrameArbiter.cs`):
+
+| Capture | Normal video | Protected video, HDCP | Menus, launcher, test pattern | Notes |
+|---|---|---|---|---|
+| Hardware (`ppi`) | yes | yes | yes | 2022+ models; colors after the TV's picture processing |
+| Video plane (`videoPlane`) | yes | no (`-4`) | no (`-1`) | Partner certificate; colors before it, BT.601 |
+
+- **Ranking**: the hardware capture first (it sees everything, with the colors the screen
+  shows), the video plane second.
+- **Who runs** (`"captureBackend"` in `res/ambilight.json`): `auto` starts the hardware capture;
+  the video plane joins at once on a TV without it (`library` / `symbols`), or after 10 s without
+  a hardware picture (not ready as in #60 / #67, every read failing; longer than the retries right
+  after boot), and runs next to it. After the hardware capture has been chosen for 30 s the video
+  plane steps back (its loop paused, `sources[].state` `waiting`) until it is needed again. A TV
+  whose hardware capture starts within 10 s never loads the video plane. `parallel` starts both (for measuring),
+  `ppi` / `videoPlane` only one. Each capture has its own `CaptureLoop` (thread
+  `Capture-<name>`, retries, pause / resume) and `CaptureStatus`; one the TV lacks (`library` /
+  `symbols`) is not retried, not even on resume.
+- **Choice** (`FrameArbiter`): a capture counts while its last picture is younger than its stale
+  time (video plane 1 s, which bridges its short gaps during playback; hardware 1.5 s or 3 × its
+  frame time). Frames where every read failed (the video plane's "no picture") never count; a
+  capture whose run ended drops out at once. Falling back to a worse-ranked capture is
+  immediate; moving up needs 500 ms with at least two pictures, so a stray frame can't switch.
+  With no capture left the outputs keep the last picture, get black 0.7 s after it, repeated
+  every 0.3 s for 2 s, then nothing.
+- **Outputs**: frames reach them one at a time, under the arbiter's lock (`Esp32Output.Send` is
+  not thread-safe), from a capture thread or the arbiter's 100 ms timer. Nothing goes out while
+  paused.
+- **Status**: `capture` is the primary capture's state, `backend` its name: the chosen one; with
+  none chosen the best-ranked running one (the video plane's *no picture* while the launcher is on
+  screen), then the best-ranked one that is retrying; when the TV has neither, the last one tried
+  (on a TV without the hardware capture, the video plane's error says it needs a Partner
+  certificate). `capture.sources[]` lists every capture (`state` with `unavailable`, `chosen`,
+  `picture`, …). Diagnostics adds one line per capture to
+  the report. The service logs `Resources` (RSS, CPU, chosen capture) every 30 s.
+
+### Video-plane capture
+
+The software capture (`SecVideoPlane.cs`, `VideoPlaneCapture.cs`, `Nv12EdgeSampler.cs`) for TVs
+without the hardware PPI, where `libvideoenhance.so` lacks the `rgb_measure` functions (2021 and
+older budget models, e.g. AU7600) or answers with an error:
 `secvideo_api_capture_video_main` from `libvideo-capture`, the call Samsung's own Hue Sync code
 makes for its software capture, returns the video plane (up to 960×540, NV12) into buffers the
 service owns, and the same 14 spots are averaged from it (BT.601 limited range, like Samsung's
 conversion) into the same `EdgeFrame`. Experimental: it depends on firmware details confirmed on
 a few TVs only ([RESEARCH.md](RESEARCH.md#video-plane-capture-libvideo-capture)).
 
-- **When**: only after `Capture.Run` fails with `library` or `symbols` (the TV has no hardware
-  capture; a retry can't change that). `hardware` failures (not ready after boot) are retried as
-  before, so a TV whose hardware capture works never loads these libraries.
-  `"captureBackend"` in `res/ambilight.json` (`auto` | `ppi` | `videoPlane`) overrides it for
-  testing.
 - **Loading**: the capture implementation needs `libtzcapturec.so`, which the TV refuses to apps
   (EPERM); it is used only for protected video, so the package ships a stub
   (`res/libtzcapturec.so`, every function fails; source and build in `tv/service/native/`) that is
   loaded `RTLD_GLOBAL` first when the system's copy is refused. Each step is logged
   (`VideoPlaneLoad`) and ends up in the failure message.
 - **Codes**: `0` a frame (~12 fps); `-1` no picture (menus, the TV's own UI, this launcher; short
-  gaps in playback) and `-4` protected video: not failures, the strip goes dark after 0.7 s;
-  `-95` the implementation didn't load (`library`); 50 other errors in a row fail the run
-  (`hardware`) and `CaptureLoop` retries.
-- **Status**: `capture.backend` is `videoPlane`; "no picture" frames count as one failed read
-  with `lastBadRet` -1 / -4, which the launcher shows as *No picture*, not as a failure.
+  gaps in playback) and `-4` protected video: not failures, reported as frames without a picture
+  (one failed read with `lastBadRet` -1 / -4); `-95` the implementation didn't load (`library`);
+  50 other errors in a row fail the run (`hardware`) and `CaptureLoop` retries.
 - **Needs** a Partner certificate: with a Public one the TV refuses `libvideo-capture` itself.
 
 **Tested hardware** (Samsung 4K TV, Tizen 9.0, SDP platform):
@@ -411,7 +445,7 @@ The *Diagnostics* section shows the same status in full, for a TV compatibility 
 | Output settings | `outputs.source` and `configWarnings` |
 | Live preview | `capture.rgb` as inner bands and what the first controller's LEDs show as dots, the fps; OK opens the *Test pattern* (closing it comes back here) |
 | Outputs | Per controller: its status line (as on Home), firmware and Wi-Fi from `/status`, uptime, heap (free, lowest, total), `frames_rx` and the last frame's age from `/metrics`; the service's `framesSent` / `sendErrors` / `lastError`; HyperHDR: connection, `replies`, `lastError` |
-| Report this TV | QR code of `issues/new?template=tv-compatibility.yml` with `title`, `model`, `result` (*Works* / *Partially works* / *Doesn't work* from the verdict; left out while the status can't tell) and `log` filled in: the `HwCondition` line in the service's event format, the capture state with `frameMs` / `reads` / `badReads` / `lastBadRet`, or the `CaptureError` with `failure` and `error` |
+| Report this TV | QR code of `issues/new?template=tv-compatibility.yml` with `title`, `model`, `result` (*Works* / *Partially works* / *Doesn't work* from the verdict; left out while the status can't tell) and `log` filled in: the `HwCondition` line in the service's event format, the capture state with `frameMs` / `reads` / `badReads` / `lastBadRet`, or the `CaptureError` with `failure` and `error`, and a `Source` line per capture (`state`, `chosen`, `failure`, no picture) |
 
 The report is rebuilt only when the verdict, the hardware reply or the versions change, so the
 QR code holds still while a phone reads it (frame counts and retry times stay out of it).

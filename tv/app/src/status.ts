@@ -44,7 +44,7 @@ const retry = (c: CaptureStatus) => (c.retryInMs != null ? `retry in ${Math.ceil
 
 export const stalled = (c: CaptureStatus) => c.state === 'running' && (c.lastFrameAgoMs ?? 0) > STALL_MS;
 
-/** The software capture of the video plane runs (TVs without the hardware one). */
+/** The software capture of the video plane is the primary capture: the hardware one has no picture (or the TV lacks it). */
 export const videoPlane = (c: CaptureStatus) => c.backend === 'videoPlane';
 /** Video-plane codes that mean "no picture right now", not an error (tv/service/VideoPlaneCapture.cs). */
 const NO_PICTURE = -1;
@@ -62,8 +62,8 @@ export const noPictureText = (c: CaptureStatus) =>
 export const allReadsFail = (c: CaptureStatus) =>
   c.state === 'running' && c.reads != null && c.reads > 0 && (c.badReads ?? 0) >= c.reads && !noPicture(c);
 
-/** Capture is producing colors right now. */
-export const live = (c: CaptureStatus) => c.state === 'running' && !stalled(c) && !allReadsFail(c);
+/** Capture is producing colors right now (a video plane without a picture sends nothing). */
+export const live = (c: CaptureStatus) => c.state === 'running' && !stalled(c) && !allReadsFail(c) && !noPicture(c);
 
 export function captureRow(link: ServiceLink, compact: boolean): Row {
   const title = 'Screen capture';

@@ -14,10 +14,11 @@ namespace Service
         ReadOnlySpan<byte> C { get; }
     }
 
-    // The software capture for TVs without the hardware one (Capture.Run): reads the video plane
-    // (secvideo_api_capture_video_main) and samples the same edge spots from it. CaptureRouter
-    // runs it in place of Capture.Run, on CaptureLoop's thread, with the same contract: true on a
-    // clean stop (token cancelled), false on failure, every frame to onFrame and status.
+    // The software capture of the video plane (secvideo_api_capture_video_main): samples the same
+    // edge spots as the hardware capture (Capture.Run). CaptureSources runs it next to Capture.Run
+    // (VideoPlaneSource), on its own CaptureLoop thread, with the same contract: true on a clean
+    // stop (token cancelled), false on failure, every frame to onFrame and status. Its "no picture"
+    // frames (black, one failed read) don't count as a picture for FrameArbiter.
     //
     // The library's codes:
     //   0    a frame;
@@ -52,6 +53,7 @@ namespace Service
             var black = new EdgeFrame(h, v, new byte[colors.Length]);
             EdgeFrame frame = null;
             long lastPictureTicks = Environment.TickCount64;
+            long lastFrameStart = -1; // start of the previous call, when it gave a picture
             bool loggedFirst = false;
 
             while (!token.IsCancellationRequested)
@@ -80,7 +82,11 @@ namespace Service
                     // A frame handed out is never changed (outputs and the status may keep it).
                     if (frame == null || !colors.AsSpan().SequenceEqual(frame.Rgb))
                         frame = new EdgeFrame(h, v, (byte[])colors.Clone());
-                    status.Frame(frame, callMs, 1, 0, 0);
+                    // frameMs is the frame period (the launcher shows fps from it), not the call's
+                    // 4–8 ms: the loop waits out FrameMs between calls.
+                    int periodMs = lastFrameStart >= 0 ? (int)(start - lastFrameStart) : Math.Max(callMs, timing.FrameMs);
+                    lastFrameStart = start;
+                    status.Frame(frame, periodMs, 1, 0, 0);
                     onFrame(frame);
                     Wait(token, timing.FrameMs - callMs);
                     continue;
@@ -92,6 +98,7 @@ namespace Service
                     return false;
                 }
 
+                lastFrameStart = -1; // a gap isn't a frame period
                 if (rc == NoPicture || rc == Protected)
                 {
                     errors = 0;

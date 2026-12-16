@@ -22,12 +22,10 @@ namespace Service
         private OutputConfig _config;   // in effect; main thread only
         // Swapped by set-capture (main thread), read by the capture thread before every frame.
         private volatile CaptureSettings _captureSettings;
-        private CaptureLoop _capture;
+        private CaptureSources _capture;
+        private System.Threading.Timer _resources;
+        private ProcessStats.Sample _lastStats;
         // The software capture (TVs without the hardware one); loaded on its first run, capture thread only.
-        private SecVideoPlane _videoPlane;
-        private CaptureFailure _videoPlaneFailure;
-        private string _videoPlaneError;
-        private readonly CaptureStatus _captureStatus = new CaptureStatus();
         private StatusPort _statusPort;
         private string _version;   // package version, null if it could not be read
         private static GCLatencyMode _initialGcLatency;
@@ -138,17 +136,34 @@ namespace Service
             // sends its commands (pause / resume / rediscover / set-outputs).
             _statusPort = StatusPort.TryStart(BuildStatusJson, this, (e, d) => SendLog(e, d));
 
-            // First run after 2 s. Right after the TV boots the video processor often isn't ready
-            // yet, so failures are retried quickly at first (1, 2, 3, 5, 10 s), then every 30 s.
+            // The captures of the mode, each on its own thread; FrameArbiter picks whose frames reach
+            // the outputs (CaptureSources). In auto the video plane joins only when the hardware
+            // capture has no picture. First run after 2 s. Right after the TV boots the video
+            // processor often isn't ready yet, so failures are retried quickly at first (1, 2, 3, 5,
+            // 10 s), then every 30 s; a capture the TV lacks is not retried.
             var modeWarnings = new List<string>();
-            var backend = CaptureRouter.ReadMode(Path.Combine(DirectoryInfo.Resource, Config.OutputConfigFile), modeWarnings);
+            var mode = CaptureSources.ReadMode(Path.Combine(DirectoryInfo.Resource, Config.OutputConfigFile), modeWarnings);
             foreach (var w in modeWarnings) SendLog("ConfigWarning", w);
-            SendLog("CaptureBackend", $"mode={backend}");
-            var router = new CaptureRouter(backend,
-                token => Capture.Run(OnFrame, (evt, data) => SendLog(evt, data), _captureStatus, () => _captureSettings.DelayMs, token),
-                RunVideoPlane, _captureStatus, (e, d) => SendLog(e, d));
-            _capture = new CaptureLoop(router.Run, _captureStatus, (e, d) => SendLog(e, d), 2000, new[] { 1_000, 2_000, 3_000, 5_000, 10_000, 30_000 });
+            SendLog("CaptureBackend", $"mode={mode}");
+            Action<string, string> log = (e, d) => SendLog(e, d);
+            var sources = CaptureSources.ForMode(mode,
+                new PpiSource((e, d) => SendLog(e, $"source={CaptureSources.Ppi} {d}"), () => _captureSettings.DelayMs),
+                new VideoPlaneSource(DirectoryInfo.Resource, (e, d) => SendLog(e, $"source={CaptureSources.VideoPlane} {d}")));
+            _capture = new CaptureSources(sources, OnFrame, log, 2000, new[] { 1_000, 2_000, 3_000, 5_000, 10_000, 30_000 });
             _capture.Start();
+
+            // What the captures cost: memory and CPU of the whole process every 30 s.
+            _lastStats = ProcessStats.Read();
+            _resources = new System.Threading.Timer(_ => LogResources(), null, 30_000, 30_000);
+        }
+
+        private void LogResources()
+        {
+            var now = ProcessStats.Read();
+            double cpu = ProcessStats.CpuPercent(_lastStats, now);
+            _lastStats = now;
+            var capture = _capture;
+            SendLog("Resources", Invariant($"rssKb={now.RssKb} cpu={(cpu < 0 ? "?" : cpu.ToString("0.0", CultureInfo.InvariantCulture))}% heap={GC.GetTotalMemory(false)} chosen={capture?.Chosen ?? "none"} videoPlane={(capture?.IsActive(CaptureSources.VideoPlane) == true ? "active" : "waiting")}"));
         }
 
         // The package version from tizen-manifest.xml / config.xml (synced from package.json
@@ -184,30 +199,16 @@ namespace Service
         {
             var esp32 = _esp32;
             var hyperHdr = _hyperHdr;
-            return StatusJson.Build(w => StatusJson.WriteService(w, _version, _captureStatus,
+            var capture = _capture;
+            return StatusJson.Build(w => StatusJson.WriteService(w, _version, capture != null ? (Action<Utf8JsonWriter>)capture.WriteJson : null,
                 esp32 != null ? (Action<Utf8JsonWriter>)esp32.WriteStatus : null,
                 hyperHdr != null ? (Action<Utf8JsonWriter>)hyperHdr.WriteStatus : null,
                 _config, _captureSettings));
         }
 
-        // The video-plane capture (CaptureRouter): loads the libraries once, then runs until
-        // stopped or failed. A load failure is final for this process and reported on every run.
-        private bool RunVideoPlane(System.Threading.CancellationToken token)
-        {
-            _captureStatus.Starting();
-            if (_videoPlane == null && _videoPlaneError == null)
-                _videoPlane = SecVideoPlane.Load(DirectoryInfo.Resource, (e, d) => SendLog(e, d), out _videoPlaneFailure, out _videoPlaneError);
-            if (_videoPlane == null)
-            {
-                _captureStatus.Failed(_videoPlaneFailure, _videoPlaneError);
-                return false;
-            }
-            return VideoPlaneCapture.Run(_videoPlane, Config.TargetCaptureW, Config.TargetCaptureH, OnFrame,
-                (e, d) => SendLog(e, d), _captureStatus, token);
-        }
-
-        // Called on the capture thread for every frame; must not block. The outputs can be
-        // swapped by set-outputs meanwhile (main thread), hence one read of each field.
+        // The frames FrameArbiter lets through, one at a time, on a capture or timer thread; must
+        // not block. The outputs can be swapped by set-outputs meanwhile (main thread), hence one
+        // read of each field.
         private void OnFrame(EdgeFrame frame)
         {
             _esp32?.Send(frame);        // UDP, non-blocking
@@ -316,7 +317,7 @@ namespace Service
             string command = "unknown";
             try { if (e.ReceivedAppControl.ExtraData.TryGet("command", out string c)) command = c; } catch { }
 
-            if (command == "stop") { _capture?.Dispose(); Exit(); }
+            if (command == "stop") { _resources?.Dispose(); _capture?.Dispose(); Exit(); }
             else if (command == "start")
             {
                 // The service is already running (it starts with the TV, or this launch just
@@ -331,6 +332,7 @@ namespace Service
 
         protected override void OnTerminate()
         {
+            _resources?.Dispose();
             _capture?.Dispose();
             _statusPort?.Dispose();
             _hyperHdr?.Dispose();

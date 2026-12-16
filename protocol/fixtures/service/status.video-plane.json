@@ -4,7 +4,7 @@
     "state": "running",
     "failure": null,
     "error": null,
-    "failedAttempts": 1,
+    "failedAttempts": 0,
     "backend": "videoPlane",
     "frames": 4217,
     "frameMs": 31,
@@ -14,7 +14,11 @@
     "lastBadRet": 0,
     "h": 4,
     "v": 3,
-    "rgb": "1A2B4C2030502A3A5E3040603C4A7046527A505A845A62904E5686424A7A36406E2C3664222C5A182250"
+    "rgb": "1A2B4C2030502A3A5E3040603C4A7046527A505A845A62904E5686424A7A36406E2C3664222C5A182250",
+    "sources": [
+      { "name": "videoPlane", "state": "running", "failure": null, "error": null, "chosen": true, "frames": 4217, "frameMs": 31, "lastFrameAgoMs": 38, "picture": true },
+      { "name": "ppi", "state": "unavailable", "failure": "symbols", "error": "missing symbols: get_rgb_measure_condition set_rgb_measure_position get_rgb_measure_pixel", "chosen": false, "frames": 0 }
+    ]
   },
   "captureSettings": {
     "delayMs": 20,

@@ -12,6 +12,8 @@ namespace Service
     //     it stops a running capture, skips a pending retry delay and ends a pause;
     //   - Pause() (command "pause") stops capture and keeps it stopped — no retries — until
     //     Restart(). Outputs are not touched, so they stay connected. The status says "paused".
+    //   - a failure that a retry can't change (isFinal, e.g. the library or its functions are
+    //     missing) is not retried: the loop waits for Restart() or Dispose().
     //
     // Tizen-independent (the capture itself is passed in), so it is unit-tested in CI.
     sealed class CaptureLoop : IDisposable
@@ -24,6 +26,7 @@ namespace Service
         private readonly Action<string, string> _log;
         private readonly int _startDelayMs;
         private readonly int[] _backoffMs;
+        private readonly Func<CaptureFailure, bool> _isFinal;
 
         // Guards everything below; Monitor.Wait/PulseAll on it wakes the loop.
         private readonly object _lock = new object();
@@ -33,7 +36,10 @@ namespace Service
         private bool _disposed;
         private Thread _thread;
 
-        public CaptureLoop(RunCapture run, CaptureStatus status, Action<string, string> log, int startDelayMs, int[] backoffMs)
+        // isFinal: given the failure of a failed run (CaptureStatus.Failure), true if retrying is
+        // pointless; null retries every failure.
+        public CaptureLoop(RunCapture run, CaptureStatus status, Action<string, string> log, int startDelayMs, int[] backoffMs,
+            Func<CaptureFailure, bool> isFinal = null)
         {
             if (backoffMs == null || backoffMs.Length == 0) throw new ArgumentException("need at least one retry delay", nameof(backoffMs));
             _run = run;
@@ -41,13 +47,16 @@ namespace Service
             _log = log;
             _startDelayMs = startDelayMs;
             _backoffMs = backoffMs;
+            _isFinal = isFinal;
         }
 
         public bool IsPaused { get { lock (_lock) return _paused; } }
 
-        public void Start()
+        public bool Started => _thread != null;
+
+        public void Start(string name = "Capture")
         {
-            _thread = new Thread(Loop) { IsBackground = true, Name = "Capture" };
+            _thread = new Thread(Loop) { IsBackground = true, Name = name };
             _thread.Start();
         }
 
@@ -78,20 +87,33 @@ namespace Service
         // Stops capture for good and waits briefly for the capture thread to leave.
         public void Dispose()
         {
+            Stop();
+            Join(1000);
+        }
+
+        // Stops capture for good without waiting (Join waits): several loops are stopped first and
+        // then awaited together, so none is left mid-call while another is awaited.
+        public void Stop()
+        {
             lock (_lock)
             {
                 _disposed = true;
                 _current?.Cancel();
                 Monitor.PulseAll(_lock);
             }
+        }
+
+        // Waits up to timeoutMs for the capture thread to leave; true if it did (or never started).
+        public bool Join(int timeoutMs)
+        {
             var thread = _thread;
-            if (thread != null && thread != Thread.CurrentThread) thread.Join(1000);
+            return thread == null || thread == Thread.CurrentThread || thread.Join(Math.Max(0, timeoutMs));
         }
 
         private void Loop()
         {
             int attempt = 0;             // failed runs since the last success or Restart()
-            int waitMs = _startDelayMs;  // before the next run
+            int waitMs = _startDelayMs;  // before the next run; -1: until Restart()
             while (true)
             {
                 CancellationTokenSource cts;
@@ -101,7 +123,7 @@ namespace Service
                     while (!_disposed)
                     {
                         if (_restart) { _restart = false; attempt = 0; break; }
-                        if (_paused) { Monitor.Wait(_lock); continue; }
+                        if (_paused || waitMs < 0) { Monitor.Wait(_lock); continue; }
                         long left = until - Environment.TickCount64;
                         if (left <= 0) break;
                         Monitor.Wait(_lock, (int)Math.Min(left, int.MaxValue));
@@ -130,6 +152,15 @@ namespace Service
                     if (_paused || _restart) { waitMs = 0; continue; }
                 }
                 if (cleanStop) return;   // only Pause/Restart/Dispose stop a run cleanly
+
+                var failure = _status.Failure;
+                if (_isFinal != null && _isFinal(failure))
+                {
+                    _status.Final();
+                    _log("CaptureGiveUp", $"failure={failure.ToString().ToLowerInvariant()}: not retried until restarted");
+                    waitMs = -1;
+                    continue;
+                }
 
                 int delay = _backoffMs[Math.Min(attempt, _backoffMs.Length - 1)];
                 attempt++;

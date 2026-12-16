@@ -77,8 +77,11 @@ The capture delay can be changed per TV on the launcher's *Diagnostics* screen (
 service/
   Service_App.cs      App lifecycle, outputs, HTTP event log
   Capture.cs          HW PPI capture loop via libvideoenhance.so → EdgeFrame
-  CaptureLoop.cs      Runs capture on its own thread: retries, pause / resume, re-init
-  CaptureRouter.cs    Picks the capture: hardware, or the video plane on TVs without it
+  CaptureLoop.cs      Runs one capture on its own thread: retries, pause / resume, re-init
+  CaptureSources.cs   Runs the captures side by side (hardware, video plane), status of each
+  FrameArbiter.cs     Picks whose frames reach the outputs: ranking, stale captures, blanking
+  NativeCaptureSources.cs  The hardware capture and the video plane as CaptureSources sources
+  ProcessStats.cs     RSS and CPU from /proc for the Resources log line
   SecVideoPlane.cs    Video-plane capture via libvideo-capture (loads the libtzcapturec stub)
   VideoPlaneCapture.cs  Video-plane capture loop: frames, "no picture", failures → EdgeFrame
   Nv12EdgeSampler.cs  NV12 frame → the same edge samples as the hardware capture

@@ -83,7 +83,7 @@ The functions exist in `libvideoenhance.so` on every tested model, but the measu
 
 ## Video-plane capture (libvideo-capture)
 
-The fallback for TVs without the hardware PPI ([ARCHITECTURE.md](ARCHITECTURE.md#video-plane-capture-tvs-without-the-hardware-one)).
+The fallback for TVs without the hardware PPI ([ARCHITECTURE.md](ARCHITECTURE.md#video-plane-capture)).
 
 - **Source**: Hue Sync's `Tizen.TV.System.ContentAnalysis` has a software capture next to the PPI
   one (`SwCaptureControl`): `secvideo_api_capture_video_main(960, 540, &param)` from
