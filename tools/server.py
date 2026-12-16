@@ -2,6 +2,7 @@
 """HTTP + UDP server with tkinter GUI — shows edge LED pixels around a rectangle."""
 
 import argparse
+import ipaddress
 import json
 import socket
 import threading
@@ -262,12 +263,11 @@ def get_local_ip():
         return "127.0.0.1"
 
 
-def discovery_listener():
+def discovery_listener(local_ip):
     """Respond to UDP broadcast discovery probes from TV service."""
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
     sock.bind(("0.0.0.0", DISCOVERY_PORT))
-    local_ip = get_local_ip()
     reply = f"{DISCOVERY_MAGIC}:{local_ip}".encode()
     print(f"Discovery listener on port {DISCOVERY_PORT} (advertising {local_ip})")
 
@@ -301,16 +301,26 @@ if __name__ == "__main__":
             "ambilight frames. Example: --relay-host 192.168.1.42"
         ),
     )
+    parser.add_argument(
+        "--local-ip",
+        default=None,
+        type=lambda ip: str(ipaddress.IPv4Address(ip)),
+        metavar="IP",
+        help=(
+            "IP address advertised to the TV, for a PC with several network adapters "
+            "(VPN, virtual machines). Default: the address of the default route."
+        ),
+    )
     args = parser.parse_args()
+    local_ip = args.local_ip or get_local_ip()
 
     gui = Gui()
     gui_ref = gui
 
     threading.Thread(target=start_http, daemon=True).start()
     threading.Thread(target=udp_listener, args=(args.relay_host,), daemon=True).start()
-    threading.Thread(target=discovery_listener, daemon=True).start()
+    threading.Thread(target=discovery_listener, args=(local_ip,), daemon=True).start()
 
-    local_ip = get_local_ip()
     gui.add_log(f"HTTP:{HTTP_PORT}  UDP:{UDP_PORT}  DISCOVERY:{DISCOVERY_PORT}")
     gui.add_log(f"Local IP: {local_ip} (advertised to TV)")
     if args.relay_host:
