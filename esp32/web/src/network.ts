@@ -1,6 +1,9 @@
-import { type SaveNetworkRequest, limits } from '@ambilight/protocol'
+import { DataPin, type SaveNetworkRequest, limits } from '@ambilight/protocol'
 
 export const OCTET = limits.ip_octet
+
+/** GPIOs the strip's data line can be on, ascending. */
+export const DATA_PINS = (Object.values(DataPin) as DataPin[]).sort((a, b) => a - b)
 
 /** 0 = DHCP, otherwise 1–254 (checked against the router's subnet when the controller connects). */
 export function parseOctet(v: string): number | null {
@@ -14,12 +17,13 @@ export function parseOctet(v: string): number | null {
  * empty wifi_ssid would clear the network and open the setup hotspot, an empty ota_host would
  * leave it without a name; empty passwords keep the current ones.
  */
-export function networkRequest(f: { ssid?: string; pass?: string; host?: string; otaPass?: string; octet?: number }): SaveNetworkRequest {
+export function networkRequest(f: { ssid?: string; pass?: string; host?: string; otaPass?: string; octet?: number; dataPin?: DataPin }): SaveNetworkRequest {
   return {
     wifi_ssid: f.ssid?.trim() || undefined,
     wifi_pass: f.pass || undefined,
     ota_host: f.host?.trim() || undefined,
     ota_pass: f.otaPass || undefined,
     ip_octet: f.octet,
+    data_pin: f.dataPin,
   }
 }

@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://raw.githubusercontent.com/exzos28/tizen-os-ambilight/main/protocol/schemas/esp32/config-response.schema.json",
   "title": "Esp32Config",
-  "description": "GET /config — every setting (passwords are never returned) plus `max_leds`.",
+  "description": "GET /config — every setting (passwords are never returned) plus `max_leds`. `data_pin` is missing from firmware before 1.5.0 (the strip was always on GPIO 23).",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -33,6 +33,7 @@
     "wb_b": { "$ref": "settings.schema.json#/$defs/wb_b" },
     "power_limit_w": { "$ref": "settings.schema.json#/$defs/power_limit_w" },
     "pixel_watts": { "$ref": "settings.schema.json#/$defs/pixel_watts" },
-    "power": { "$ref": "settings.schema.json#/$defs/power" }
+    "power": { "$ref": "settings.schema.json#/$defs/power" },
+    "data_pin": { "$ref": "settings.schema.json#/$defs/data_pin" }
   }
 }

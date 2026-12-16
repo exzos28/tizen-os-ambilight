@@ -5,7 +5,6 @@
 #include "LightOutput.h"
 #include "generated/ProtocolLimits.h"
 
-constexpr uint8_t  LED_PIN  = 23;
 constexpr uint16_t MAX_LEDS = protocol::ESP32_MAX_LEDS;
 constexpr uint8_t  MAX_LEDS_PER_SIDE = protocol::ESP32_MAX_LEDS_PER_SIDE;
 static_assert(MAX_LEDS == protocol::NUM_LEDS_MAX, "num_leds range must match the LED buffer");
@@ -17,7 +16,10 @@ class LEDController {
 public:
     static LEDController& instance();
 
-    void begin(uint16_t numLeds, uint8_t brightness = protocol::BRIGHTNESS_DEFAULT);
+    // dataPin: one of protocol::DATA_PIN_VALUES (Config::dataPin); anything else falls back
+    // to the default pin. FastLED takes the pin as a template argument, so it can't change
+    // until the next boot.
+    void begin(uint16_t numLeds, uint8_t brightness, uint8_t dataPin);
     void setNumLeds(uint16_t numLeds);
     void setBrightness(uint8_t brightness);
     void setColor(uint8_t r, uint8_t g, uint8_t b);

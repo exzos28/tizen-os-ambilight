@@ -63,7 +63,7 @@ Left: the controller — ESP32 dev board, DC-DC converter (top left), 1000 µF c
 - The 330 Ω resistor on the DATA line dampens signal ringing on long runs — do not omit.
 - Place the 1000 µF capacitor as close to the LED strip power input as possible.
 - **Common ground**: the ESP32 GND and the strip GND must be connected, otherwise the data signal has no reference.
-- ESP32 DATA pin is GPIO 23 (set in `esp32/src/LEDController.h` as `LED_PIN`).
+- ESP32 DATA pin is GPIO 23 by default. A ready-made ESP32 board (e.g. a WLED controller) can use another output pin: web app → *Device* → *LED strip* → *Data pin* (saved, applied after the restart).
 - Maximum addressable LEDs: 1500 (set in `LEDController.h` as `MAX_LEDS`); up to 255 per side.
 - PSU barrel jack: 5.5 × 2.1 mm, center-positive.
 
@@ -73,7 +73,7 @@ WS2811 strips from different vendors wire the R, G and B channels in different o
 
 ```cpp
 // esp32/src/LEDController.cpp
-FastLED.addLeds<WS2811, LED_PIN, BRG>(_leds, _numLeds);
+FastLED.addLeds<WS2811, protocol::DATA_PIN_VALUES[I], BRG>(leds, count);
 ```
 
 If colors come out wrong, set the strip to solid red (a *Static color* in the web app, or `tools/led_tester.py --mode solid --color 255 0 0`), try `RGB`, `GRB`, `BRG`, etc. until it shows red, and reflash.

@@ -255,7 +255,7 @@ class Generator {
   limits() {
     let out = TS_BANNER;
     out += '\n/**\n * ESP32 settings (protocol/schemas/esp32/settings.schema.json): valid range and the value of a\n';
-    out += ' * fresh device. The device clamps out-of-range values (except `ip_octet`, which it rejects).\n';
+    out += ' * fresh device. The device clamps out-of-range values (except `ip_octet` and `data_pin`, which it rejects).\n';
     out += ' * Write-only settings (passwords) are left out.\n */\n';
     out += 'export const limits = {\n';
     for (const s of this.settings()) {
@@ -331,8 +331,8 @@ class Generator {
     }
 
     lines.push('', `// ${'-'.repeat(76)}`, `// ESP32 settings (protocol/schemas/${SETTINGS_FILE})`,
-      '// _MIN / _MAX: valid range (the device clamps out-of-range values, except IP_OCTET, which',
-      '// it rejects). _DEFAULT: value of a fresh device.');
+      '// _MIN / _MAX: valid range (the device clamps out-of-range values, except IP_OCTET and',
+      '// DATA_PIN, which it rejects). _DEFAULT: value of a fresh device.');
     for (const s of this.settings()) {
       const base = upperSnake(s.name);
       const text = `${s.name}: ${s.a.description ?? ''}${s.a['x-unit'] ? ` Unit: ${s.a['x-unit']}.` : ''}`;
@@ -343,6 +343,11 @@ class Generator {
         const num = (v) => (s.kind === 'number' ? cppFloat(v) : String(v));
         rows.push([type, `${base}_MIN`, num(s.min)], [type, `${base}_MAX`, num(s.max)], [type, `${base}_DEFAULT`, num(s.a.default)]);
         for (const m of s.members ?? []) rows.push([type, `${base}_${upperSnake(m.title)}`, num(m.const), m.description]);
+        if (s.members) {
+          block(rows);
+          rows.length = 0;
+          lines.push(`constexpr ${type} ${base}_VALUES[] = {${s.members.map((m) => num(m.const)).join(', ')}};`)
+        }
       } else if (s.kind === 'boolean') {
         rows.push(['bool', `${base}_DEFAULT`, String(s.a.default)]);
       } else {

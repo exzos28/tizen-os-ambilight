@@ -3,5 +3,6 @@
   "wifi_pass": "",
   "ota_host": "ambilight",
   "ota_pass": "",
-  "ip_octet": 245
+  "ip_octet": 245,
+  "data_pin": 16
 }

@@ -1,6 +1,8 @@
 #include "LEDController.h"
+#include <type_traits>
 #include "StripLayout.h"
 #include "PowerLimit.h"
+#include "DataPin.h"
 #include "Config.h"
 #include "RemoteLogger.h"
 
@@ -15,11 +17,32 @@ LEDController& LEDController::instance() {
     return inst;
 }
 
-void LEDController::begin(uint16_t numLeds, uint8_t brightness) {
+namespace {
+
+// FastLED needs the data pin at compile time: one addLeds instantiation per allowed pin
+// (protocol::DATA_PIN_VALUES), picked at run time. C++11, so recursion over the index; the
+// end case is declared first so the recursive call can find it.
+template <size_t I>
+bool addStrip(uint8_t, CRGB*, uint16_t, std::false_type) { return false; }
+
+template <size_t I>
+bool addStrip(uint8_t pin, CRGB* leds, uint16_t count, std::true_type) {
+    if (pin == protocol::DATA_PIN_VALUES[I]) {
+        FastLED.addLeds<WS2811, protocol::DATA_PIN_VALUES[I], BRG>(leds, count);
+        return true;
+    }
+    return addStrip<I + 1>(pin, leds, count, std::integral_constant<bool, (I + 1 < DataPin::COUNT)>());
+}
+
+}  // namespace
+
+void LEDController::begin(uint16_t numLeds, uint8_t brightness, uint8_t dataPin) {
     _numLeds    = min(numLeds, static_cast<uint16_t>(MAX_LEDS));
     _brightness = brightness;
 
-    FastLED.addLeds<WS2811, LED_PIN, BRG>(_leds, _numLeds);
+    uint8_t pin = DataPin::sanitize(dataPin);
+    addStrip<0>(pin, _leds, _numLeds, std::true_type());
+    Log.printf("[LED] Data on GPIO %u\n", pin);
     FastLED.setBrightness(_brightness);
     FastLED.clear(true);
 

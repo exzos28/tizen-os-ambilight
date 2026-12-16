@@ -67,6 +67,10 @@ public:
     uint16_t powerLimitW;    // 0 - 2000
     float    pixelWatts;     // 0.05 - 5.0
 
+    // GPIO that drives the strip's data line (DataPin::isValid). Read once at boot: a change
+    // is saved by POST /save/network, which restarts the controller.
+    uint8_t  dataPin;
+
 private:
     Config() = default;
     Preferences _prefs;
