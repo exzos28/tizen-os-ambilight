@@ -18,6 +18,10 @@
 // Capture delay (set-capture), on top of any state:
 // ?model=s90c         a QE65S90CATXXU, whose default delay is 35 ms (Config.ModelCaptureDelays)
 // ?service=old        a service older than 1.4.0: no captureSettings in the status
+//
+// Capture source, on top of any state but unsupported:
+// ?capture=videoPlane  the software capture of the video plane (a TV without the hardware one)
+// ?capture=noPicture   the same with no video on screen (ret -1: a menu or this launcher)
 // The frame time follows the delay (7 batches of 2 slots).
 
 import {
@@ -73,6 +77,7 @@ export function createMock(state: MockState, preset: MockOutputs = readMockOutpu
   const query = new URLSearchParams(location.search);
   const model = query.get('model') === 's90c' ? 'QE65S90CATXXU' : 'QE50QN92DATXXU';
   const oldService = query.get('service') === 'old';
+  const plane = query.get('capture');
   const defaultDelayMs = /^[A-Z]{2}\d{2,3}S90C/.test(model) ? 35 : 20;
   /** set-capture's delay, null = none saved. */
   let savedDelayMs: number | null = null;
@@ -119,6 +124,17 @@ export function createMock(state: MockState, preset: MockOutputs = readMockOutpu
         state: 'failed', failure: 'library', failedAttempts: attempts, frames: 0,
         error: 'libvideoenhance.so: cannot open shared object file: No such file or directory',
         retryInMs: 30000 - ((now - t0) % 30000),
+      };
+    }
+    if (plane === 'videoPlane' || plane === 'noPicture') {
+      const frames = Math.floor((now - t0) / 80);
+      const base = { backend: 'videoPlane' as const, failure: null, error: null, failedAttempts: 0, frames };
+      if (paused) return { ...base, state: 'paused' };
+      const picture = plane === 'videoPlane';
+      return {
+        ...base, state: 'running', frameMs: picture ? 80 : 0, lastFrameAgoMs: (now - t0) % 80,
+        reads: 1, badReads: picture ? 0 : 1, lastBadRet: picture ? 0 : -1,
+        h: 4, v: 3, rgb: picture ? SCENE.map((c, i) => drift(c, now - t0, i)).join('') : '0'.repeat(84),
       };
     }
     const hw = { ret: 0, blocks: 2, blockW: 16, blockH: 16, fullW: 3840, fullH: 2160, hwDelayMs: 20, delayMs: delayMs() };

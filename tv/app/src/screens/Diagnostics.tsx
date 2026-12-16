@@ -312,6 +312,7 @@ export function Diagnostics(p: Props) {
               <div class="diag-preview-text">
                 <h2>Live preview</h2>
                 <p class="diag-muted">Inner bands: what the TV samples. Dots: what the {lead ? `${lead.num_leds} ` : ''}LEDs show.</p>
+                {c && videoPlane(c) && <p class="diag-muted">Software capture sees only video: this screen and the test patterns stay dark.</p>}
                 <span class="ui-num diag-fps">{c && live(c) ? `${fps(c)} fps` : '—'}</span>
                 <Button tabIndex={-1} focused={f('preview')}>Test pattern</Button>
               </div>
