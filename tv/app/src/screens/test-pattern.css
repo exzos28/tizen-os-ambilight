@@ -1,19 +1,20 @@
 /* Test patterns (TestPattern.tsx). Geometry in stage px (1920×1080 = half the 3840×2160
-   panel): the service measures 8×8 px blocks 125 px in from each edge; see SAMPLES there. */
+   panel): the service measures 8×8 px blocks 125 px in from the left and right edges and 165 px
+   from the top and bottom; see SAMPLES there. */
 
 .test-pattern { position: relative; width: 1920px; height: 1080px; background: #000; overflow: hidden; }
 .test-pattern canvas { width: 1920px; height: 1080px; image-rendering: pixelated; display: block; }
 .tp-fill { position: absolute; inset: 0; }
 
-/* Edge bands, 160 px: deeper than the samples (125 + 8 px) and shorter than the first left /
-   right sample (176 px), so every point sits inside its own side's band. Segments run
-   clockwise: top left → right, right top → bottom, bottom right → left, left bottom → top. */
+/* Edge bands, 174 px: deeper than the top and bottom samples (165 + 8 px) and shorter than the
+   first left / right sample (176 px), so every point sits inside its own side's band. Segments
+   run clockwise: top left → right, right top → bottom, bottom right → left, left bottom → top. */
 .tp-band { position: absolute; display: flex; }
 .tp-band > i { flex: 1 1 0; }
-.tp-top    { left: 0; top: 0;      width: 1920px; height: 160px; }
-.tp-bottom { left: 0; bottom: 0;   width: 1920px; height: 160px; flex-direction: row-reverse; }
-.tp-right  { right: 0; top: 160px; width: 160px;  height: 760px; flex-direction: column; }
-.tp-left   { left: 0;  top: 160px; width: 160px;  height: 760px; flex-direction: column-reverse; }
+.tp-top    { left: 0; top: 0;      width: 1920px; height: 174px; }
+.tp-bottom { left: 0; bottom: 0;   width: 1920px; height: 174px; flex-direction: row-reverse; }
+.tp-right  { right: 0; top: 174px; width: 160px;  height: 732px; flex-direction: column; }
+.tp-left   { left: 0;  top: 174px; width: 160px;  height: 732px; flex-direction: column-reverse; }
 
 .tp-quads { position: absolute; inset: 0; display: grid; grid-template: 1fr 1fr / 1fr 1fr; }
 
