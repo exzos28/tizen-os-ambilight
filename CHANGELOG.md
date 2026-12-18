@@ -1,5 +1,13 @@
 # tizen-os-ambilight
 
+## 1.5.1
+
+### Patch Changes
+
+- [#72](https://github.com/exzos28/tizen-os-ambilight/pull/72) [`37e5cb8`](https://github.com/exzos28/tizen-os-ambilight/commit/37e5cb842cbc0d2857d19aad84ac57971a052d70) Thanks [@exzos28](https://github.com/exzos28)! - TV app: its own icon on the TV's home screen (the rainbow-framed screen, 512 × 512) instead of Tizen's default one.
+
+- [#71](https://github.com/exzos28/tizen-os-ambilight/pull/71) [`3773e5f`](https://github.com/exzos28/tizen-os-ambilight/commit/3773e5fc8e0bfedcd50faee81a0b29f8a7de47fc) Thanks [@AirAlarm](https://github.com/AirAlarm)! - TV app: the *Sides* and *Grey ramp* test patterns fill the top and bottom edge bands to the sample points again. Since the top and bottom samples moved to 330 px ([#31](https://github.com/exzos28/tizen-os-ambilight/issues/31)) they sat 165–173 px in on the 1920×1080 stage while the bands stayed 160 px deep, so those samples measured the black middle and the top and bottom of the strip stayed dark in both patterns.
+
 ## 1.5.0
 
 ### Minor Changes
