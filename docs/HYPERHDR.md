@@ -20,7 +20,7 @@ With **Full picture** on (Outputs in the TV app, or `hyperhdr.fullFrame`), Hyper
 
 - **Where it comes from**: the TV's software video capture (the video plane, [ARCHITECTURE.md](ARCHITECTURE.md#video-plane-capture)), from the same capture call as the edge samples. It needs the capture to work on the TV: usually a Partner certificate.
 - **When**: while the video plane has a picture. Menus, the TV app itself and protected video (Netflix, HDMI with HDCP) have none: HyperHDR gets the edges then, also at 160×90, so its image size doesn't change. Pictures come back after 0.5 s without a gap. If the picture stays black for a second while the hardware capture sees one (protected video on some firmware), the edges are used too.
-- **What it costs**: the video plane then runs all the time HyperHDR is connected, next to the hardware capture: about 10 % of one CPU core more on a QN92D. Off while HyperHDR isn't connected.
+- **What it costs**: the video plane then runs all the time HyperHDR is connected, next to the hardware capture, and every frame is downsampled (~5 ms): on a QN92D with a video playing the service uses 28–36 % of one CPU core (of four) instead of ~7 %, most of it the TV's own capture call. Off while HyperHDR isn't connected. The `Resources` log line lists the busiest threads.
 - **ESP32 controllers** keep getting the 14 samples.
 - **TVs with only the screen capture** (e.g. an AU9000, [ARCHITECTURE.md](ARCHITECTURE.md#screen-capture)): its pictures (320×180, menus included) are used the same way; it isn't started for the full frame alone.
 - **`captureBackend: "ppi"`** runs no software capture: HyperHDR gets the edges (a `ConfigWarning` says so).
