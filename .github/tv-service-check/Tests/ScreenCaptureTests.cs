@@ -81,6 +81,14 @@ namespace Service
             Check(!r.clean && r.status.Failure == CaptureFailure.Hardware && r.plane.Calls == 5,
                 "screen: -1 is an error (not \"no picture\"), so a wrong structure fails the run instead of a dark strip forever");
 
+            r = RunPlane(new[] { -1 }, (320, 180), 10, new VideoPlaneCapture.Timing { FrameMs = 0, IdleMs = 0, BlankAfterMs = 0, MaxErrors = 1000 }, screen: true);
+            var e = System.Text.Json.JsonDocument.Parse(StatusJson.Build(r.status.WriteJson)).RootElement;
+            Check(r.clean && e.GetProperty("lastBadRet").GetInt32() == -1001,
+                "screen: its -1 error reads -1001 in the status, so the launcher doesn't show \"no picture\"");
+
+            r = RunPlane(new[] { VideoPlaneCapture.ScreenOdd }, (320, 180), 100, screen: true);
+            Check(!r.clean && r.status.Failure == CaptureFailure.Hardware, "screen: an odd return or format is an error");
+
             r = RunPlane(new[] { VideoPlaneCapture.ScreenFormatBase + 3 }, (320, 180), 20, screen: true);
             var j = System.Text.Json.JsonDocument.Parse(StatusJson.Build(r.status.WriteJson)).RootElement;
             Check(r.clean && r.frames.Count > 0 && IsBlack(r.frames[r.frames.Count - 1]) && j.GetProperty("lastBadRet").GetInt32() == VideoPlaneCapture.NoPicture,
@@ -108,19 +116,29 @@ namespace Service
                 var guard = new CrashGuard(path, "1.5.0");
                 Check(guard.Blocked() == null, "crash guard: nothing recorded, not blocked");
 
-                guard.Arm();
-                Check(new CrashGuard(path, "1.5.0").Blocked() == null, "crash guard: one start that didn't finish (the TV switched off) doesn't block");
-                guard.Arm();
-                Check(new CrashGuard(path, "1.5.0").Blocked() != null, "crash guard: two in a row block it");
+                // Each "new CrashGuard" is the next start of the service; an Arm without Disarm is a
+                // process that died inside the step.
+                new CrashGuard(path, "1.5.0").Arm();
+                new CrashGuard(path, "1.5.0").Arm();
+                Check(new CrashGuard(path, "1.5.0").Blocked() == null, "crash guard: two starts that didn't finish (the TV switched off) don't block");
+
+                var next = new CrashGuard(path, "1.5.0");
+                next.Arm();
+                next.Disarm();
+                next.Arm();
+                next.Disarm();
+                Check(File.ReadAllText(path) == "1.5.0 2", "crash guard: steps that end normally neither count nor erase the earlier strikes");
+                new CrashGuard(path, "1.5.0").Arm();
+                Check(new CrashGuard(path, "1.5.0").Blocked() != null, "crash guard: three in a row block it");
                 Check(new CrashGuard(path, "1.5.1").Blocked() == null, "crash guard: a new app version tries again");
+                Check(new CrashGuard(path, null).Blocked() == null, "crash guard: an unknown app version never blocks (it could never lift)");
 
                 guard.Clear();
                 Check(guard.Blocked() == null && !File.Exists(path), "crash guard: cleared once it proved safe");
 
                 guard.Arm();
-                guard.Clear();
-                guard.Arm();
-                Check(guard.Blocked() == null, "crash guard: strikes count in a row only");
+                guard.Disarm();
+                Check(!File.Exists(path), "crash guard: a step that ends normally from zero leaves nothing behind");
 
                 guard.Violation();
                 Check(new CrashGuard(path, "1.5.0").Blocked() == "it wrote outside its buffers", "crash guard: a guard-band write blocks at once");
@@ -199,10 +217,13 @@ namespace Service
             using (var sources = Sources(new Sink(), (noPpi, 0), (noPlane, CaptureSources.VideoPlaneJoinAfterMs), (noScreen, CaptureSources.WhenBetterGone)))
             {
                 sources.Start();
-                Check(WaitFor(() => Volatile.Read(ref noScreen.Runs) == 1), "all three tried");
-                var j = CaptureJson(sources);
-                Check(j.GetProperty("backend").GetString() == "videoPlane" && j.GetProperty("failure").GetString() == "library"
-                      && Source(j, "screen").GetProperty("state").GetString() == "unavailable",
+                Check(WaitFor(() =>
+                    {
+                        if (Volatile.Read(ref noScreen.Runs) != 1) return false;
+                        var j = CaptureJson(sources);
+                        return j.GetProperty("backend").GetString() == "videoPlane" && j.GetProperty("failure").GetString() == "library"
+                               && Source(j, "screen").GetProperty("state").GetString() == "unavailable";
+                    }),
                     "none of the three: the primary is the video plane's failure, the screen capture's is in sources");
             }
         }

@@ -63,9 +63,12 @@ namespace Service
     // The screen (SecScreenCapture, secvideo_api_capture_screen) as a CaptureSources source.
     // Experimental: mapped and tested on one AU9000 only (#55), so CaptureSources starts it only on
     // a TV without the hardware capture and the video plane (auto), or when forced ("screen"). A
-    // CrashGuard covers loading and the first SafeCalls calls: if the service dies there twice in a
-    // row, or the library writes outside its buffers, the source stays off until the next app
-    // version. A load failure is final for this process, as for the video plane.
+    // CrashGuard covers loading and each run until SafeCalls calls have returned (then it is
+    // cleared): armed before, disarmed when the step ends normally (a run stopped by pause or the
+    // service's own stop included). If the service dies inside one CrashGuard.MaxStrikes times in
+    // a row, or the library writes outside its buffers, the source stays off until the next app
+    // version. A load failure
+    // is final for this process, as for the video plane.
     sealed class ScreenSource : ICaptureSource
     {
         public const int SafeCalls = 250;   // ~30 s of frames; a heap the library broke fails by then
@@ -99,10 +102,13 @@ namespace Service
                 return false;
             }
 
+            if (!_safe) _guard.Arm();
             bool clean = VideoPlaneCapture.Run(_screen, Config.TargetCaptureW, Config.TargetCaptureH,
                 frame => { MarkSafe(); onFrame(frame); }, _log, status, token, ScreenTiming);
             MarkSafe();
-            if (!clean && status.Failure == CaptureFailure.Library)
+            bool violation = !clean && status.Failure == CaptureFailure.Library;
+            if (!_safe && !violation) _guard.Disarm();   // the run ended without taking the process down
+            if (violation)
             {
                 // It wrote outside its buffers: never again, in this process or the next.
                 _guard.Violation();
@@ -125,7 +131,7 @@ namespace Service
             }
             _guard.Arm();
             _screen = SecScreenCapture.Load(_log, out _failure, out _error);
-            if (_screen == null) _guard.Clear();   // no library: nothing ran
+            _guard.Disarm();   // loading returned: the library's constructors didn't take the process down
         }
 
         private void MarkSafe()

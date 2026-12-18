@@ -32,7 +32,8 @@ namespace Service
         public const string Library = "libsec-video-capture.so.0";
         public const string Function = "secvideo_api_capture_screen";
         public const int Width = 320, Height = 180;
-        public const int FormatBase = VideoPlaneCapture.ScreenFormatBase, OutsideBuffers = VideoPlaneCapture.ScreenOutsideBuffers;
+        public const int FormatBase = VideoPlaneCapture.ScreenFormatBase, OutsideBuffers = VideoPlaneCapture.ScreenOutsideBuffers,
+                         Odd = VideoPlaneCapture.ScreenOdd;
 
         const int HeaderBytes = 128, GuardBytes = 128;
         const int YCapacity = 1024 * 1024, UvCapacity = 2 * 1024 * 1024;
@@ -46,6 +47,7 @@ namespace Service
         private readonly GuardedBuffer _y = new GuardedBuffer(YCapacity);
         private readonly GuardedBuffer _uv = new GuardedBuffer(UvCapacity);
         private int _lastFlag;
+        private string _lastOdd;
 
         private SecScreenCapture(CaptureScreen call, Action<string, string> log)
         {
@@ -90,9 +92,19 @@ namespace Service
                 _log("ScreenFlag", Invariant($"{_lastFlag} -> {flag} (ret {ret})"));
                 _lastFlag = flag;
             }
-            if (ret != 0) return ret;
             int format = Marshal.ReadInt32(h, OffFormat);
+            if (ret != 0) return ret < FormatBase ? ret : OddValue("ret", ret);
+            if (format < 0 || format > 3) return OddValue("format", format);
             return format == 0 ? 0 : FormatBase + format;
+        }
+
+        // A value our own codes can't carry: an error, logged when it changes.
+        private int OddValue(string field, int value)
+        {
+            string odd = Invariant($"{field} {value}");
+            if (odd != _lastOdd) _log("ScreenOdd", odd);
+            _lastOdd = odd;
+            return Odd;
         }
 
         // Loads the library. On failure returns null with the failure kind and a message.

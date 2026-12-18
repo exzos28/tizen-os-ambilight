@@ -61,7 +61,9 @@ export const noPicture = (c: CaptureStatus) =>
   software(c) && c.state === 'running' && c.reads != null && c.reads > 0 && (c.badReads ?? 0) >= c.reads
   && (c.lastBadRet === NO_PICTURE || c.lastBadRet === PROTECTED);
 export const noPictureText = (c: CaptureStatus) =>
-  c.lastBadRet === PROTECTED ? 'Protected video: the TV keeps it from apps' : 'No video right now (a menu or an app is on screen)';
+  c.lastBadRet === PROTECTED ? 'Protected video: the TV keeps it from apps'
+    : c.backend === 'screen' ? 'No signal right now'
+      : 'No video right now (a menu or an app is on screen)';
 
 export const allReadsFail = (c: CaptureStatus) =>
   c.state === 'running' && c.reads != null && c.reads > 0 && (c.badReads ?? 0) >= c.reads && !noPicture(c);
@@ -171,7 +173,7 @@ export function problems(link: ServiceLink, controllers: Controller[]): Problem[
     out.push({
       tone: 'bad', title: 'This TV does not expose the capture API',
       text: software(c)
-        ? 'This TV has no hardware capture, and its video capture is not available to the app. A static color still works.'
+        ? `This TV has no hardware capture, and its ${softwareName(c).toLowerCase()} is not available to the app. A static color still works.`
         : 'The strip cannot follow the picture on this TV. A static color still works.',
       detail: c.error ?? undefined,
     });

@@ -214,12 +214,15 @@ plane (`VideoPlaneCapture.Run`, every 120 ms) with its own codes and the same 14
   `parallel`, next to captures that work. 32-bit ARM only.
 - **Codes**: `0` a frame; `-4` protected video (dark, not a failure); format `3` no signal (no
   picture); everything else, `-1` and 4:2:2 / 4:4:4 frames included, an error: 50 in a row fail
-  the run (`hardware`) and `CaptureLoop` retries. The flag at offset 28 is logged when it changes
-  (`ScreenFlag`).
+  the run (`hardware`) and `CaptureLoop` retries. In the status an error `-1` reads `-1001`, so the
+  launcher doesn't take it for *no picture*. The flag at offset 28 is logged when it changes
+  (`ScreenFlag`), odd values as `ScreenOdd`.
 - **Safety**: every buffer has guard bands; a write into one turns the capture off for good.
-  `CrashGuard` counts each start in `screen-capture.guard` in the app's data directory and clears
-  it after 250 calls; if the service dies twice in a row before that, or a guard band was hit, the
-  capture stays off until the next app version (`library` failure saying why).
+  `CrashGuard` (`screen-capture.guard` in the app's data directory) counts an attempt before
+  loading and before each run and takes it back when that ends normally, pause and the service's
+  own stop included; after 250 calls it forgets them. If the service dies inside one 3 times in a
+  row, or a guard band was hit, the capture stays off until the next app version (`library`
+  failure saying why).
 
 **Tested hardware** (Samsung 4K TV, Tizen 9.0, SDP platform):
 

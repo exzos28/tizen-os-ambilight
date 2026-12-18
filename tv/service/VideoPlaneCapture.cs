@@ -42,7 +42,9 @@ namespace Service
     // What each code means comes from the source (PlaneCode). A Frame whose size can't be read
     // (Nv12EdgeSampler.TryResolve; a 0×0 size after a known one is fine) is an Error. Without a
     // picture (NoPicture, Protected) the strip goes dark after BlankAfterMs; the status then reports
-    // lastBadRet NoPicture (-1) or Protected (-4), whatever the library's code, which is logged.
+    // lastBadRet NoPicture (-1) or Protected (-4), whatever the library's code, which is logged. An
+    // error whose code is -1 or -4 (the screen capture's -1) is reported as -1001 / -1004, so the
+    // launcher doesn't take it for "no picture".
     //
     // The video plane's codes (SecVideoPlane): 0 a frame; -1 no picture right now (a menu, the TV's
     // own UI, short gaps during playback); -4 protected video; -95 the implementation library isn't
@@ -67,9 +69,10 @@ namespace Service
         // The screen capture's codes (secvideo_api_capture_screen, SecScreenCapture): the library's
         // own (0 a frame; -4 protected video; anything else an error, -1 included: a wrong
         // parameter or the capture lock, not "no picture"), plus ScreenFormatBase + the format of
-        // a frame that isn't 4:2:0 (3 = no signal: no picture; 1, 2 = 4:2:2, 4:4:4: an error) and
-        // ScreenOutsideBuffers (it wrote into a guard band: unusable).
-        public const int ScreenFormatBase = 1000, ScreenOutsideBuffers = 2000;
+        // a frame that isn't 4:2:0 (3 = no signal: no picture; 1, 2 = 4:2:2, 4:4:4: an error),
+        // ScreenOutsideBuffers (it wrote into a guard band: unusable) and ScreenOdd (a return code
+        // of 1000 or more, or a format outside 0–3: an error).
+        public const int ScreenFormatBase = 1000, ScreenOutsideBuffers = 2000, ScreenOdd = 3000;
         public static PlaneCode ScreenMeaning(int rc) => rc switch
         {
             0 => PlaneCode.Frame,
@@ -160,7 +163,9 @@ namespace Service
 
                 if (Environment.TickCount64 - lastPictureTicks >= timing.BlankAfterMs)
                 {
-                    int statusRc = meaning == PlaneCode.NoPicture ? NoPicture : meaning == PlaneCode.Protected ? Protected : rc;
+                    int statusRc = meaning == PlaneCode.NoPicture ? NoPicture
+                        : meaning == PlaneCode.Protected ? Protected
+                        : rc == NoPicture || rc == Protected ? rc - 1000 : rc;
                     status.Frame(black, callMs, 1, 1, statusRc);
                     onFrame(black);
                     frame = black;
