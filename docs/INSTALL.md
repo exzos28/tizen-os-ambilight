@@ -25,18 +25,12 @@ Each [release](https://github.com/exzos28/tizen-os-ambilight/releases) has two f
 | File | Flash at | Use |
 |------|----------|-----|
 | `ambilight-esp32-factory.bin` | `0x0` | First install over USB. **Erases saved settings** (Wi-Fi, calibration) |
-| `ambilight-esp32-app.bin` | `0x10000` / OTA | Update of an already flashed device; settings are kept |
+| `ambilight-esp32-app.bin` | `0x10000` / OTA | Update of an already flashed device; settings are kept: [Updating the firmware](UPDATING.md) |
 
 First install — with [esptool](https://docs.espressif.com/projects/esptool/) (`pip install esptool`) or the browser-based [ESP Web Flasher](https://espressif.github.io/esptool-js/) (Chrome/Edge, offset `0x0`):
 
 ```sh
 esptool.py --chip esp32 write_flash 0x0 ambilight-esp32-factory.bin
-```
-
-Update over USB, keeping settings:
-
-```sh
-esptool.py --chip esp32 write_flash 0x10000 ambilight-esp32-app.bin
 ```
 
 Then continue with [2. Connect to Wi-Fi](#2-connect-to-wi-fi).
@@ -62,20 +56,9 @@ pio device monitor        # optional: watch the boot log at 115200 baud
 
 If PlatformIO picks the wrong serial port, set `upload_port` in `[env:esp32dev]` (e.g. `/dev/cu.usbserial-0001` or `COM3`).
 
-> **Upgrading an older install:** the firmware now uses a partition table with larger app slots (`min_spiffs.csv`). Saved settings are kept, but the new table only takes effect after one USB flash. Until then, OTA updates keep working as long as the firmware fits the old 1.25 MB slot.
+#### Later updates
 
-#### Later updates (OTA)
-
-Once the ESP32 is on Wi-Fi, update it over the network:
-
-```sh
-cd esp32
-pio run -e ota -t upload
-```
-
-`[env:ota]` in `platformio.ini` uploads to `ambilight.local` (the OTA hostname, resolved via mDNS) with the password `123456`. If you changed the hostname or password in the web app (*Device* tab, *Updates over Wi-Fi*), or mDNS doesn't resolve on your network, update `upload_port` (the device IP works too) and `--auth` there.
-
-Without PlatformIO, `esp32/scripts/ota.sh` uploads a firmware CI already built: `--pr <number>` (the PR's latest build), `--run <id>` or `--file ambilight-esp32-app.bin` (e.g. from a release), with `--host` and `--auth` as above. It needs `gh` (signed in) for `--pr` / `--run` and Python. The ESP32 connects back to your computer during the upload, so the firewall must let that Python accept incoming connections; on macOS the script uses the system `/usr/bin/python3`, which usually already may.
+Over Wi-Fi or USB, with a release or your own build: [Updating the firmware](UPDATING.md).
 
 ## 2. Connect to Wi-Fi
 

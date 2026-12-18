@@ -75,7 +75,7 @@ flowchart LR
   C --> D["4 · Install the TV app<br/><small>Apps2Samsung, or build it</small>"]
 ```
 
-**[Build guide](docs/BUILDING.md)** · [Hardware](docs/HARDWARE.md) · [Installation](docs/INSTALL.md) · [Latest release](https://github.com/exzos28/tizen-os-ambilight/releases/latest)
+**[Build guide](docs/BUILDING.md)** · [Hardware](docs/HARDWARE.md) · [Installation](docs/INSTALL.md) · [Updating the firmware](docs/UPDATING.md) · [Latest release](https://github.com/exzos28/tizen-os-ambilight/releases/latest)
 
 ## Install the TV app
 

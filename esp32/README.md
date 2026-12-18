@@ -40,7 +40,10 @@ pio run -e ota -t upload  # flash over Wi-Fi (ambilight.local, see [env:ota] in 
 pio device monitor        # serial log, 115200 baud
 scripts/make_release.sh   # build + factory/app images into release/ (what GitHub Releases publish)
 nc <esp32-ip> 2323        # remote log over Telnet
+scripts/ota.sh --pr <n>   # flash a PR's CI build over Wi-Fi, no PlatformIO (also --run, --file)
 ```
+
+Updating a controller, every way: [docs/UPDATING.md](../docs/UPDATING.md).
 
 `src/web_ui.h` is generated on every build and is not committed.
 
