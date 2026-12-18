@@ -249,6 +249,19 @@ namespace Service
             Check(error == null && !cfg.Esp32Enabled && !cfg.HyperHdr.Enabled && cfg.HyperHdr.Priority == 150,
                 "set-outputs: both off, empty host allowed while disabled, priority defaults to 150");
 
+            // A TV keyboard typed "192\u060C168.50.184" (the Arabic comma for the first dot).
+            foreach (var (typed, what) in new[] { ("192\u060C168.50.184", "the Arabic comma"), (" 192,168,50,184 ", "commas"), ("192\uFF0E168\u3002" + "50\uFF61184", "full-width and ideographic stops") })
+            {
+                error = OutputConfig.ParseCommand(
+                    $@"{{ ""esp32"": {{ ""enabled"": true }}, ""hyperhdr"": {{ ""enabled"": true, ""host"": ""{typed}"", ""port"": 19400 }} }}", null, out cfg);
+                Check(error == null && cfg.HyperHdr.Host == "192.168.50.184", $"set-outputs reads {what} in the host as dots ({error ?? cfg.HyperHdr.Host})");
+            }
+            error = OutputConfig.ParseCommand(@"{ ""esp32"": { ""enabled"": true }, ""hyperhdr"": { ""enabled"": true, ""host"": ""hyperhdr-pc.local"", ""port"": 19400 } }", null, out cfg);
+            Check(error == null && cfg.HyperHdr.Host == "hyperhdr-pc.local", "set-outputs takes a host name as it is");
+            var lenient = OutputConfig.Parse(@"{ ""hyperhdr"": { ""enabled"": true, ""host"": ""my pc"" } }");
+            Check(!lenient.HyperHdr.Enabled && lenient.Warnings.Exists(w => w.Contains("U+0020")),
+                "res/ambilight.json: a host with a space turns HyperHDR off with a warning");
+
             var custom = OutputConfig.Parse(@"{ ""hyperhdr"": { ""imageWidth"": 32, ""imageHeight"": 18 } }").HyperHdr;
             OutputConfig.ParseCommand(OutputsBoth, custom, out cfg);
             Check(cfg.HyperHdr.ImageWidth == 32 && cfg.HyperHdr.ImageHeight == 18, "set-outputs keeps the image size in effect");
@@ -263,6 +276,8 @@ namespace Service
                 (@"{ ""esp32"": { ""enabled"": 1 }, ""hyperhdr"": { ""enabled"": false, ""host"": """", ""port"": 1 } }", "esp32.enabled must be true or false", "a non-boolean enabled"),
                 (@"{ ""esp32"": { ""enabled"": true }, ""hyperhdr"": { ""enabled"": true, ""host"": ""  "", ""port"": 19400 } }", "host is required", "enabled HyperHDR without a host"),
                 (@"{ ""esp32"": { ""enabled"": true }, ""hyperhdr"": { ""enabled"": false, ""port"": 19400 } }", "hyperhdr.host is missing", "a missing host"),
+                (@"{ ""esp32"": { ""enabled"": true }, ""hyperhdr"": { ""enabled"": true, ""host"": ""192 168.1.5"", ""port"": 19400 } }", "hyperhdr.host has \" \" (U+0020)", "a space inside the host"),
+                (@"{ ""esp32"": { ""enabled"": true }, ""hyperhdr"": { ""enabled"": false, ""host"": ""192.168.1.5/"", ""port"": 19400 } }", "hyperhdr.host has \"/\" (U+002F)", "a host with a character it can't have, even while disabled"),
                 (@"{ ""esp32"": { ""enabled"": true }, ""hyperhdr"": { ""enabled"": false, ""host"": 5, ""port"": 19400 } }", "hyperhdr.host must be a string", "a non-string host"),
                 (@"{ ""esp32"": { ""enabled"": true }, ""hyperhdr"": { ""enabled"": false, ""host"": """" } }", "hyperhdr.port is missing", "a missing port"),
                 (@"{ ""esp32"": { ""enabled"": true }, ""hyperhdr"": { ""enabled"": false, ""host"": """", ""port"": 65536 } }", "hyperhdr.port must be an integer 1..65535", "port out of range"),

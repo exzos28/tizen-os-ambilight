@@ -60,7 +60,7 @@ the package, so changing it means rebuilding and reinstalling — see
 |-----|---------|-------|
 | `esp32.enabled` | `true` | Stream to ESP32 controllers found by discovery |
 | `hyperhdr.enabled` | `false` | |
-| `hyperhdr.host` | — | Required when enabled. An IP address is safest; a host name must be resolvable by the TV |
+| `hyperhdr.host` | — | Required when enabled. An IP address is safest; a host name must be resolvable by the TV. A `,` or `،` that the TV keyboard types for the dot is read as `.` |
 | `hyperhdr.port` | `19400` | HyperHDR's Flatbuffers server port |
 | `hyperhdr.priority` | `150` | HyperHDR shows the source with the **lowest** number. Its own USB/system grabbers use 240/245, so 150 overrides them while the TV is streaming |
 | `hyperhdr.imageWidth` / `imageHeight` | `64` / `36` | 8–256. Larger doesn't add detail (there are only 14 samples), only makes each LED area smoother |
