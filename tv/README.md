@@ -4,7 +4,7 @@
 |------|------|
 | `service/` | .NET Tizen service that captures screen edge colors and streams them to ESP32 controllers (UDP) and, optionally, a HyperHDR server (TCP) |
 | `app/` | Source of the launcher (Preact + TypeScript + Vite, drawn with the UI kit [`@ambilight/ui`](../packages/ui/README.md) like the controller's web app): lighting on/off, brightness, mode, style, whether the TV supports capture and where the colors go |
-| `ui/` | The launcher as packaged: `config.xml`, `icon.png`, `tizen_web_project.yaml`, plus `index.html` and `assets/` built by `app/` (not in git) |
+| `ui/` | The launcher as packaged: `config.xml`, `icon.png` (512 × 512, rendered from `icon.svg` with `scripts/render_icons.sh`, which also renders the service's `Service.png`), `tizen_web_project.yaml`, plus `index.html` and `assets/` built by `app/` (not in git) |
 
 Both apps ship as one hybrid package — building `ui/` also builds `service/`. Build the launcher first, then build `ui/` in VS Code as before:
 
