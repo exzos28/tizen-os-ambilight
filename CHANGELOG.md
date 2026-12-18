@@ -1,5 +1,15 @@
 # tizen-os-ambilight
 
+## 1.5.0
+
+### Minor Changes
+
+- [#65](https://github.com/exzos28/tizen-os-ambilight/pull/65) [`08f9b25`](https://github.com/exzos28/tizen-os-ambilight/commit/08f9b2578c64205fc2c61fbb83419f887e1aaa3e) Thanks [@exzos28](https://github.com/exzos28)! - ESP32: the strip's data pin can be changed in the web app (*Device* → *LED strip* → *Data pin*), so ready-made ESP32 boards such as WLED controllers work without rebuilding the firmware ([#59](https://github.com/exzos28/tizen-os-ambilight/issues/59)). GPIO 23 stays the default; the new pin applies after the restart.
+
+- [#69](https://github.com/exzos28/tizen-os-ambilight/pull/69) [`8021914`](https://github.com/exzos28/tizen-os-ambilight/commit/802191418c78373dfaec65b2fe5f8d637f5b3db3) Thanks [@exzos28](https://github.com/exzos28)! - TV service: the captures run side by side ([#64](https://github.com/exzos28/tizen-os-ambilight/issues/64)). The hardware capture stays first; on a TV without it, or when it has no picture for 10 s (not ready as in [#60](https://github.com/exzos28/tizen-os-ambilight/issues/60) / [#67](https://github.com/exzos28/tizen-os-ambilight/issues/67)), the video-plane capture joins and the colors come from whichever has a picture, switching back once the hardware capture works again. TVs whose hardware capture works don't load the video plane. Diagnostics lists each capture, and the service logs its memory and CPU every 30 s. With the video plane, Diagnostics shows its real frame rate (~12 fps, not the 125 of a single call) and says that this screen and the test patterns stay dark. A third, older software capture of the screen (from [#55](https://github.com/exzos28/tizen-os-ambilight/issues/55), tested on an AU9000) runs only on a TV with neither the hardware capture nor the video plane, behind guards that keep it off if it misbehaves.
+
+- [#53](https://github.com/exzos28/tizen-os-ambilight/pull/53) [`7d9642e`](https://github.com/exzos28/tizen-os-ambilight/commit/7d9642ec5d69ae2bfbf1d2de57e4648ad6b53aae) Thanks [@exzos28](https://github.com/exzos28)! - TV service: experimental video-plane capture for TVs without the hardware one (Home said *This TV does not expose the capture API*, e.g. [#45](https://github.com/exzos28/tizen-os-ambilight/issues/45)). It reads the picture through Samsung's software capture, the same 14 spots as before; protected video and menus leave the strip dark. It needs a Partner certificate. TVs whose hardware capture works are not affected.
+
 ## 1.4.2
 
 ### Patch Changes
