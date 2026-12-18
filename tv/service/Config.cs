@@ -49,5 +49,8 @@ namespace Service
 
         // Written by set-capture into the app's data directory (DirectoryInfo.Data).
         public const string SavedCaptureFile = "capture.json";
+
+        // The screen capture's CrashGuard, in the app's data directory.
+        public const string ScreenCaptureGuardFile = "screen-capture.guard";
     }
 }

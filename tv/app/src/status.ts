@@ -44,9 +44,13 @@ const retry = (c: CaptureStatus) => (c.retryInMs != null ? `retry in ${Math.ceil
 
 export const stalled = (c: CaptureStatus) => c.state === 'running' && (c.lastFrameAgoMs ?? 0) > STALL_MS;
 
-/** The software capture of the video plane runs (TVs without the hardware one). */
+/** The software capture of the video plane is the primary capture: the hardware one has no picture (or the TV lacks it). */
 export const videoPlane = (c: CaptureStatus) => c.backend === 'videoPlane';
-/** Video-plane codes that mean "no picture right now", not an error (tv/service/VideoPlaneCapture.cs). */
+/** A software capture is the primary one: the video plane, or the screen capture on a TV with neither of the others. */
+export const software = (c: CaptureStatus) => c.backend === 'videoPlane' || c.backend === 'screen';
+/** "Video capture" / "Screen capture", for texts about the software capture in use. */
+export const softwareName = (c: CaptureStatus) => (c.backend === 'screen' ? 'Screen capture' : 'Video capture');
+/** Software-capture codes in the status that mean "no picture right now", not an error (tv/service/VideoPlaneCapture.cs). */
 const NO_PICTURE = -1;
 const PROTECTED = -4;
 /**
@@ -54,16 +58,18 @@ const PROTECTED = -4;
  * video. The strip is dark until a picture comes back; it isn't a failure.
  */
 export const noPicture = (c: CaptureStatus) =>
-  videoPlane(c) && c.state === 'running' && c.reads != null && c.reads > 0 && (c.badReads ?? 0) >= c.reads
+  software(c) && c.state === 'running' && c.reads != null && c.reads > 0 && (c.badReads ?? 0) >= c.reads
   && (c.lastBadRet === NO_PICTURE || c.lastBadRet === PROTECTED);
 export const noPictureText = (c: CaptureStatus) =>
-  c.lastBadRet === PROTECTED ? 'Protected video: the TV keeps it from apps' : 'No video right now (a menu or an app is on screen)';
+  c.lastBadRet === PROTECTED ? 'Protected video: the TV keeps it from apps'
+    : c.backend === 'screen' ? 'No signal right now'
+      : 'No video right now (a menu or an app is on screen)';
 
 export const allReadsFail = (c: CaptureStatus) =>
   c.state === 'running' && c.reads != null && c.reads > 0 && (c.badReads ?? 0) >= c.reads && !noPicture(c);
 
-/** Capture is producing colors right now. */
-export const live = (c: CaptureStatus) => c.state === 'running' && !stalled(c) && !allReadsFail(c);
+/** Capture is producing colors right now (a video plane without a picture sends nothing). */
+export const live = (c: CaptureStatus) => c.state === 'running' && !stalled(c) && !allReadsFail(c) && !noPicture(c);
 
 export function captureRow(link: ServiceLink, compact: boolean): Row {
   const title = 'Screen capture';
@@ -89,8 +95,8 @@ export function captureRow(link: ServiceLink, compact: boolean): Row {
     case 'running': {
       if (stalled(c)) return { title, detail: `No new frames for ${Math.round((c.lastFrameAgoMs ?? 0) / 1000)} s`, value: 'Stalled', tone: 'bad' };
       if (noPicture(c)) return { title, detail: `Software capture · ${noPictureText(c)}`, value: 'No picture', tone: 'off' };
-      if (allReadsFail(c)) return { title, detail: `${videoPlane(c) ? 'Video capture' : 'The hardware'} returns errors (ret=${c.lastBadRet})`, value: 'Failing', tone: 'bad' };
-      if (videoPlane(c)) return { title, detail: `Software capture (experimental) · ${fps(c)} fps`, value: 'Working', tone: 'ok' };
+      if (allReadsFail(c)) return { title, detail: `${software(c) ? softwareName(c) : 'The hardware'} returns errors (ret=${c.lastBadRet})`, value: 'Failing', tone: 'bad' };
+      if (software(c)) return { title, detail: `Software capture (experimental) · ${fps(c)} fps`, value: 'Working', tone: 'ok' };
       const reads = c.badReads ? `${c.badReads} of ${c.reads} reads failed (ret=${c.lastBadRet})` : 'no failed reads';
       return {
         title, value: 'Working', tone: c.badReads ? 'warn' : 'ok',
@@ -166,15 +172,15 @@ export function problems(link: ServiceLink, controllers: Controller[]): Problem[
   if (c.state === 'failed' && (c.failure === 'library' || c.failure === 'symbols')) {
     out.push({
       tone: 'bad', title: 'This TV does not expose the capture API',
-      text: videoPlane(c)
-        ? 'This TV has no hardware capture, and its video capture is not available to the app. A static color still works.'
+      text: software(c)
+        ? `This TV has no hardware capture, and its ${softwareName(c).toLowerCase()} is not available to the app. A static color still works.`
         : 'The strip cannot follow the picture on this TV. A static color still works.',
       detail: c.error ?? undefined,
     });
-  } else if (c.state === 'failed' && videoPlane(c)) {
+  } else if (c.state === 'failed' && software(c)) {
     out.push({
-      tone: 'bad', title: 'Video capture does not work right now',
-      text: `The TV's video capture keeps failing. The service tries again${c.retryInMs != null ? ` in ${Math.ceil(c.retryInMs / 1000)} s` : ''}.`,
+      tone: 'bad', title: `${softwareName(c)} does not work right now`,
+      text: `The TV's ${softwareName(c).toLowerCase()} keeps failing. The service tries again${c.retryInMs != null ? ` in ${Math.ceil(c.retryInMs / 1000)} s` : ''}.`,
       detail: c.error ?? undefined,
     });
   } else if (c.state === 'failed') {
@@ -186,8 +192,8 @@ export function problems(link: ServiceLink, controllers: Controller[]): Problem[
   } else if (stalled(c)) {
     out.push({ tone: 'bad', title: 'Capture stalled', text: `No new frames for ${Math.round((c.lastFrameAgoMs ?? 0) / 1000)} s.` });
   } else if (allReadsFail(c)) {
-    out.push(videoPlane(c)
-      ? { tone: 'bad', title: 'Video capture returns errors', text: `Every capture of the picture fails (ret=${c.lastBadRet}). The service gives up and retries if it goes on.` }
+    out.push(software(c)
+      ? { tone: 'bad', title: `${softwareName(c)} returns errors`, text: `Every capture of the picture fails (ret=${c.lastBadRet}). The service gives up and retries if it goes on.` }
       : { tone: 'bad', title: 'Capture does not work on this TV', text: `Every read of the screen colors fails (ret=${c.lastBadRet}).` });
   }
 

@@ -877,8 +877,10 @@ export interface ServiceStatus {
    */
   version: string | null
   /**
-   * Screen capture state. The frame fields (`frameMs` … `rgb`) are present once a frame was
-   * captured since the last (re)start.
+   * Screen capture state: that of the primary capture (the one whose frames reach the outputs;
+   * with none, the best-ranked running one, then the best-ranked retrying one, else the
+   * best-ranked one tried after the hardware capture), see `backend` and `sources`. The frame
+   * fields (`frameMs` … `rgb`) are present once it captured a frame since the last (re)start.
    */
   capture: CaptureStatus
   /**
@@ -1001,7 +1003,8 @@ export interface CaptureSettingsStatus {
 /**
  * `waiting`: capture not started yet. `starting`: initialising. `running`: frames are captured.
  * `paused`: stopped by the `pause` command until `resume`. `failed`: could not start; retried (see
- * `retryInMs`).
+ * `retryInMs`), except a failure the TV can't get over (`library` / `symbols`: no `retryInMs`,
+ * tried again on `resume`).
  */
 export type CaptureState = 'waiting' | 'starting' | 'running' | 'paused' | 'failed'
 
@@ -1018,13 +1021,16 @@ export type CaptureFailure = 'library' | 'symbols' | 'hardware'
 export const CaptureFailureValues = ['library', 'symbols', 'hardware'] as const
 
 /**
- * Which capture runs. `ppi`: the hardware measurement (`libvideoenhance`). `videoPlane`: the
- * software capture of the video plane (`libvideo-capture`), used on TVs without the hardware one.
+ * A capture. `ppi`: the hardware measurement (`libvideoenhance`). `videoPlane`: the software
+ * capture of the video plane (`libvideo-capture`). `screen`: the older software capture of the
+ * screen (`libsec-video-capture`, tested on an AU9000), only on a TV with neither of the others.
+ * Since 1.5.0 they run side by side and the service picks whose frames reach the outputs
+ * (`capture.sources`).
  */
-export type CaptureBackend = 'ppi' | 'videoPlane'
+export type CaptureBackend = 'ppi' | 'videoPlane' | 'screen'
 
 /** Every CaptureBackend, in schema order. */
-export const CaptureBackendValues = ['ppi', 'videoPlane'] as const
+export const CaptureBackendValues = ['ppi', 'videoPlane', 'screen'] as const
 
 /** What the hardware reported (`ppi_ve_get_rgb_measure_condition`) and the delay in use. */
 export interface HwCondition {
@@ -1071,14 +1077,17 @@ export interface HwCondition {
 }
 
 /**
- * Screen capture state. The frame fields (`frameMs` … `rgb`) are present once a frame was captured
- * since the last (re)start.
+ * Screen capture state: that of the primary capture (the one whose frames reach the outputs; with
+ * none, the best-ranked running one, then the best-ranked retrying one, else the best-ranked one
+ * tried after the hardware capture), see `backend` and `sources`. The frame fields (`frameMs` …
+ * `rgb`) are present once it captured a frame since the last (re)start.
  */
 export interface CaptureStatus {
   /**
    * `waiting`: capture not started yet. `starting`: initialising. `running`: frames are captured.
    * `paused`: stopped by the `pause` command until `resume`. `failed`: could not start; retried
-   * (see `retryInMs`).
+   * (see `retryInMs`), except a failure the TV can't get over (`library` / `symbols`: no
+   * `retryInMs`, tried again on `resume`).
    */
   state: CaptureState
   /** Why the last start failed; null if it didn't. */
@@ -1091,7 +1100,7 @@ export interface CaptureStatus {
    * @minimum 0
    */
   failedAttempts: number
-  /** The capture tried last. Missing before the first start and from services older than 1.5.0. */
+  /** The primary capture. Missing from services older than 1.5.0. */
   backend?: CaptureBackend
   /**
    * Time until the next start attempt; only while `failed`.
@@ -1155,6 +1164,58 @@ export interface CaptureStatus {
    * @pattern ^(?:[0-9A-F]{6})*$
    */
   rgb?: string
+  /** Every capture the service runs, best-ranked first. Missing from services older than 1.5.0. */
+  sources?: CaptureSourceStatus[]
+}
+
+/** One of the captures running side by side. */
+export interface CaptureSourceStatus {
+  /**
+   * A capture. `ppi`: the hardware measurement (`libvideoenhance`). `videoPlane`: the software
+   * capture of the video plane (`libvideo-capture`). `screen`: the older software capture of the
+   * screen (`libsec-video-capture`, tested on an AU9000), only on a TV with neither of the others.
+   * Since 1.5.0 they run side by side and the service picks whose frames reach the outputs
+   * (`capture.sources`).
+   */
+  name: CaptureBackend
+  /**
+   * As `capture.state`, plus `unavailable`: this TV doesn't have this capture (`library` /
+   * `symbols`); not retried until `resume`.
+   */
+  state: 'waiting' | 'starting' | 'running' | 'paused' | 'failed' | 'unavailable'
+  /** Why its last start failed; null if it didn't. */
+  failure: CaptureFailure | null
+  /** Error message of its last failure. */
+  error: string | null
+  /** Its frames reach the outputs right now. */
+  chosen: boolean
+  /**
+   * Frames it captured since it (re)started, with or without a picture.
+   *
+   * @minimum 0
+   */
+  frames: number
+  /**
+   * Duration of its last frame.
+   *
+   * @minimum 0
+   * @unit ms
+   */
+  frameMs?: number
+  /**
+   * Time since its last frame.
+   *
+   * @minimum 0
+   * @unit ms
+   */
+  lastFrameAgoMs?: number
+  /**
+   * Its last frame had a picture: not every read failed (the video plane reports menus, apps and
+   * protected video as frames without one).
+   */
+  picture?: boolean
+  /** Error code of its last failed read, when its last frame had one. */
+  lastBadRet?: number
 }
 
 /** The output is turned off (see `outputs`). */

@@ -63,7 +63,8 @@ namespace Service
 
         // Averages a block around each centre and converts it to RGB into rgb (3 bytes per
         // sample, EdgeFrame order). False, with rgb untouched, if the buffers are too small for g.
-        public static bool Sample(ReadOnlySpan<byte> y, ReadOnlySpan<byte> uv, PlaneGeometry g, int h, int v, Span<byte> rgb)
+        // fullRange: the planes use 0–255 (the screen capture) rather than video range (16–235).
+        public static bool Sample(ReadOnlySpan<byte> y, ReadOnlySpan<byte> uv, PlaneGeometry g, int h, int v, Span<byte> rgb, bool fullRange = false)
         {
             int n = 2 * (h + v);
             if (rgb.Length < n * 3) throw new ArgumentException("rgb is too small", nameof(rgb));
@@ -93,7 +94,9 @@ namespace Service
                     var line = uv.Slice(row * g.CPitch + x0, cw * 2);
                     for (int col = 0; col < cw * 2; col += 2) { su += line[col]; sv += line[col + 1]; }
                 }
-                ToRgb((double)sy / (bw * bh), (double)su / (cw * ch), (double)sv / (cw * ch), rgb.Slice(i * 3, 3));
+                double ay = (double)sy / (bw * bh), au = (double)su / (cw * ch), av = (double)sv / (cw * ch);
+                if (fullRange) ToRgbFull(ay, au, av, rgb.Slice(i * 3, 3));
+                else ToRgb(ay, au, av, rgb.Slice(i * 3, 3));
             }
             return true;
         }
@@ -114,6 +117,17 @@ namespace Service
             rgb[0] = Byte(c + 1.596 * e);
             rgb[1] = Byte(c - 0.392 * d - 0.813 * e);
             rgb[2] = Byte(c + 2.017 * d);
+        }
+
+        // BT.601 full range, what the screen capture returns (checked with known red, green and blue
+        // patches on an AU9000, #55). No fade near black: a saturated blue has a low Y (≈ 29) and
+        // would lose its color, and this capture's chroma on black is not known to drift.
+        public static void ToRgbFull(double yv, double u, double v, Span<byte> rgb)
+        {
+            double d = u - 128, e = v - 128;
+            rgb[0] = Byte(yv + 1.402 * e);
+            rgb[1] = Byte(yv - 0.344136 * d - 0.714136 * e);
+            rgb[2] = Byte(yv + 1.772 * d);
         }
 
         private static byte Byte(double x) => (byte)Math.Max(0, Math.Min(255, Math.Round(x)));

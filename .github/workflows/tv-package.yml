@@ -4,8 +4,8 @@ name: TV package
 #  - build.yml calls it on every PR and push to main: the package is a workflow artifact.
 #  - release.yml calls it with a tag: the package is also attached to that release, where
 #    Apps2Samsung finds it (packaging/apps2samsung/).
-#  - build.yml also builds a PR's package with capture-backend videoPlane, a test package for the
-#    video-plane capture on TVs that have hardware capture (artifact tv-package-videoPlane).
+#  - build.yml also builds a PR's package with capture-backend videoPlane, parallel and screen:
+#    test packages that force those captures (artifacts tv-package-videoPlane, -parallel, -screen).
 # The package is signed with the Tizen SDK's default certificate and must be re-signed for each TV.
 on:
   workflow_call:
@@ -15,7 +15,7 @@ on:
         type: string
         default: ''
       capture-backend:
-        description: '"captureBackend" baked into res/ambilight.json: auto, or videoPlane for a test package that tries the video plane on a TV with hardware capture (artifact only)'
+        description: '"captureBackend" baked into res/ambilight.json: auto, or videoPlane / parallel / screen for a test package for a TV with hardware capture (artifact only)'
         type: string
         default: auto
 

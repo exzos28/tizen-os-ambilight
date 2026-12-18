@@ -71,7 +71,7 @@
     "CaptureState": {
       "title": "CaptureState",
       "enum": ["waiting", "starting", "running", "paused", "failed"],
-      "description": "`waiting`: capture not started yet. `starting`: initialising. `running`: frames are captured. `paused`: stopped by the `pause` command until `resume`. `failed`: could not start; retried (see `retryInMs`)."
+      "description": "`waiting`: capture not started yet. `starting`: initialising. `running`: frames are captured. `paused`: stopped by the `pause` command until `resume`. `failed`: could not start; retried (see `retryInMs`), except a failure the TV can't get over (`library` / `symbols`: no `retryInMs`, tried again on `resume`)."
     },
     "CaptureFailure": {
       "title": "CaptureFailure",
@@ -80,8 +80,8 @@
     },
     "CaptureBackend": {
       "title": "CaptureBackend",
-      "enum": ["ppi", "videoPlane"],
-      "description": "Which capture runs. `ppi`: the hardware measurement (`libvideoenhance`). `videoPlane`: the software capture of the video plane (`libvideo-capture`), used on TVs without the hardware one."
+      "enum": ["ppi", "videoPlane", "screen"],
+      "description": "A capture. `ppi`: the hardware measurement (`libvideoenhance`). `videoPlane`: the software capture of the video plane (`libvideo-capture`). `screen`: the older software capture of the screen (`libsec-video-capture`, tested on an AU9000), only on a TV with neither of the others. Since 1.5.0 they run side by side and the service picks whose frames reach the outputs (`capture.sources`)."
     },
     "HwCondition": {
       "title": "HwCondition",
@@ -102,7 +102,7 @@
     },
     "CaptureStatus": {
       "title": "CaptureStatus",
-      "description": "Screen capture state. The frame fields (`frameMs` … `rgb`) are present once a frame was captured since the last (re)start.",
+      "description": "Screen capture state: that of the primary capture (the one whose frames reach the outputs; with none, the best-ranked running one, then the best-ranked retrying one, else the best-ranked one tried after the hardware capture), see `backend` and `sources`. The frame fields (`frameMs` … `rgb`) are present once it captured a frame since the last (re)start.",
       "type": "object",
       "additionalProperties": false,
       "required": ["state", "failure", "error", "failedAttempts", "frames"],
@@ -115,7 +115,7 @@
         },
         "error": { "type": ["string", "null"], "description": "Error message of the last failure." },
         "failedAttempts": { "type": "integer", "minimum": 0, "description": "Failed starts since the service started." },
-        "backend": { "$ref": "#/$defs/CaptureBackend", "description": "The capture tried last. Missing before the first start and from services older than 1.5.0." },
+        "backend": { "$ref": "#/$defs/CaptureBackend", "description": "The primary capture. Missing from services older than 1.5.0." },
         "retryInMs": { "type": "integer", "minimum": 0, "x-unit": "ms", "description": "Time until the next start attempt; only while `failed`." },
         "hw": { "$ref": "#/$defs/HwCondition" },
         "frames": { "type": "integer", "minimum": 0, "description": "Frames captured since capture (re)started." },
@@ -130,7 +130,37 @@
           "type": "string",
           "pattern": "^(?:[0-9A-F]{6})*$",
           "description": "Last frame's samples as uppercase hex, 2 × (h + v) × 3 bytes in frame order: top L→R, right T→B, bottom R→L, left B→T."
+        },
+        "sources": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/CaptureSourceStatus" },
+          "description": "Every capture the service runs, best-ranked first. Missing from services older than 1.5.0."
         }
+      }
+    },
+    "CaptureSourceStatus": {
+      "title": "CaptureSourceStatus",
+      "description": "One of the captures running side by side.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "state", "failure", "error", "chosen", "frames"],
+      "properties": {
+        "name": { "$ref": "#/$defs/CaptureBackend" },
+        "state": {
+          "enum": ["waiting", "starting", "running", "paused", "failed", "unavailable"],
+          "description": "As `capture.state`, plus `unavailable`: this TV doesn't have this capture (`library` / `symbols`); not retried until `resume`."
+        },
+        "failure": {
+          "anyOf": [{ "$ref": "#/$defs/CaptureFailure" }, { "type": "null" }],
+          "description": "Why its last start failed; null if it didn't."
+        },
+        "error": { "type": ["string", "null"], "description": "Error message of its last failure." },
+        "chosen": { "type": "boolean", "description": "Its frames reach the outputs right now." },
+        "frames": { "type": "integer", "minimum": 0, "description": "Frames it captured since it (re)started, with or without a picture." },
+        "frameMs": { "type": "integer", "minimum": 0, "x-unit": "ms", "description": "Duration of its last frame." },
+        "lastFrameAgoMs": { "type": "integer", "minimum": 0, "x-unit": "ms", "description": "Time since its last frame." },
+        "picture": { "type": "boolean", "description": "Its last frame had a picture: not every read failed (the video plane reports menus, apps and protected video as frames without one)." },
+        "lastBadRet": { "type": "integer", "description": "Error code of its last failed read, when its last frame had one." }
       }
     },
     "OutputDisabled": {

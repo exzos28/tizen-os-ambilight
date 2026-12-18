@@ -143,14 +143,18 @@ jobs:
     name: TV package
     uses: ./.github/workflows/tv-package.yml
 
-  # A test package that tries the video-plane capture even on a TV with hardware capture: PRs only,
-  # an artifact for the maintainer's own TV, never released.
-  tv-package-video-plane:
-    name: TV package (videoPlane test)
+  # Test packages for a TV that has the hardware capture, PRs only, artifacts for the maintainer's
+  # own TV, never released: videoPlane tries the video plane alone, parallel runs both captures
+  # from the start (to measure what that costs).
+  tv-package-test:
+    name: TV package (${{ matrix.backend }} test)
     if: github.event_name == 'pull_request'
+    strategy:
+      matrix:
+        backend: [videoPlane, parallel, screen]
     uses: ./.github/workflows/tv-package.yml
     with:
-      capture-backend: videoPlane
+      capture-backend: ${{ matrix.backend }}
 
   hyperhdr-e2e:
     name: HyperHDR end-to-end

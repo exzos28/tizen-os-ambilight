@@ -8,7 +8,7 @@ namespace Service
     // The TV's video plane through Samsung's software capture, secvideo_api_capture_video_main in
     // libvideo-capture: the call Samsung's own Hue Sync support (Tizen.TV.System.ContentAnalysis,
     // SwCaptureControl) makes, with the same request (960×540) and buffers (518400 bytes each).
-    // Used only on TVs without the hardware capture (CaptureRouter). docs/RESEARCH.md has the
+    // Runs next to the hardware capture (CaptureSources, VideoPlaneSource). docs/RESEARCH.md has the
     // background; the libtzcapturec stub idea comes from TizenAmbilight (MIT,
     // github.com/RitwickVerma/TizenAmbilight, PR #17 and issue #2).
     //
@@ -75,6 +75,10 @@ namespace Service
             Marshal.WriteInt32(_param, OffCAddr, _c.ToInt32());
         }
 
+        public string Label => "video capture";
+        public PlaneCode Meaning(int rc) => VideoPlaneCapture.VideoMainMeaning(rc);
+        public string UnusableReason(int rc) => VideoPlaneCapture.VideoMainUnusable;
+        public bool FullRange => false;
         public ReadOnlySpan<byte> Y => new ReadOnlySpan<byte>((void*)_y, PlaneBytes);
         public ReadOnlySpan<byte> C => new ReadOnlySpan<byte>((void*)_c, PlaneBytes);
 

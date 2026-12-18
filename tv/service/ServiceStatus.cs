@@ -10,15 +10,16 @@ namespace Service
     // capture API at all; Hardware means the API is there but reported an unusable state.
     enum CaptureFailure { None, Library, Symbols, Hardware }
 
-    // Capture state for the launcher's status panel (served by StatusPort). Written by the
-    // capture thread and the retry loop, read on the main thread — every member locks.
+    // State of one capture source (CaptureSources) for the launcher's status panel (served by
+    // StatusPort). Written by the source's capture thread and retry loop, read on the main thread
+    // and by the arbiter — every member locks.
     sealed class CaptureStatus
     {
         private readonly object _lock = new object();
 
         private string _state = "waiting";   // waiting | starting | running | failed
-        private string _backend;             // CaptureRouter.Ppi | VideoPlane, null before the first run
         private bool _paused;                // reported as state "paused", whatever _state is
+        private bool _final;                 // failed in a way a retry can't change (CaptureLoop isFinal)
         private CaptureFailure _failure;
         private string _error;
         private int _failedAttempts;
@@ -39,6 +40,7 @@ namespace Service
             lock (_lock)
             {
                 _state = "starting";
+                _final = false;
                 _failure = CaptureFailure.None;
                 _error = null;
                 _retryAtTicks = 0;
@@ -46,12 +48,6 @@ namespace Service
                 _frames = 0;
                 _lastFrame = null;
             }
-        }
-
-        // The capture CaptureRouter runs (kept across runs: Starting doesn't reset it).
-        public void Backend(string backend)
-        {
-            lock (_lock) _backend = backend;
         }
 
         // The failure of the last run (None if it didn't fail).
@@ -87,18 +83,33 @@ namespace Service
             }
         }
 
-        // The last failure was expected and handled (CaptureRouter falling back to the video
-        // plane on a TV without hardware capture): not counted as a failed start.
-        public void ForgetFailure()
+        // The last failure can't change by retrying (CaptureLoop stops retrying until restarted):
+        // the source is unavailable on this TV.
+        public void Final()
         {
             lock (_lock)
             {
-                if (_failure == CaptureFailure.None && _state != "failed") return;
-                _failure = CaptureFailure.None;
-                _error = null;
-                _state = "starting";
-                if (_failedAttempts > 0) _failedAttempts--;
+                _final = true;
+                _retryAtTicks = 0;
             }
+        }
+
+        public bool IsFinal
+        {
+            get { lock (_lock) return _final; }
+        }
+
+        // Capturing frames right now (with or without a picture), not paused.
+        public bool IsRunning
+        {
+            get { lock (_lock) return _state == "running" && !_paused; }
+        }
+
+        // Whether the last frame (Frame) had a picture: false when every read of it failed, e.g.
+        // the video plane's "no picture" frames. The capture thread reads it right after Frame.
+        public bool LastFrameHasPicture
+        {
+            get { lock (_lock) return _lastFrame != null && _badReads < _reads; }
         }
 
         // Paused by the launcher (CaptureLoop.Pause): the status says "paused" until resumed,
@@ -130,7 +141,11 @@ namespace Service
             }
         }
 
-        public void WriteJson(Utf8JsonWriter w)
+        // The status's "capture" object. backend: the source this status belongs to (null: left
+        // out); extra writes more properties into the object (CaptureSources: "sources").
+        public void WriteJson(Utf8JsonWriter w) => WriteJson(w, null, null);
+
+        public void WriteJson(Utf8JsonWriter w, string backend, Action<Utf8JsonWriter> extra)
         {
             lock (_lock)
             {
@@ -141,8 +156,8 @@ namespace Service
                 w.WriteString("failure", _failure == CaptureFailure.None ? null : _failure.ToString().ToLowerInvariant());
                 w.WriteString("error", _error);
                 w.WriteNumber("failedAttempts", _failedAttempts);
-                if (_backend != null) w.WriteString("backend", _backend);
-                if (state == "failed" && _retryAtTicks > 0) w.WriteNumber("retryInMs", Math.Max(0, _retryAtTicks - now));
+                if (backend != null) w.WriteString("backend", backend);
+                if (state == "failed" && !_final && _retryAtTicks > 0) w.WriteNumber("retryInMs", Math.Max(0, _retryAtTicks - now));
 
                 if (_hasHw)
                 {
@@ -170,6 +185,32 @@ namespace Service
                     w.WriteNumber("v", _lastFrame.V);
                     w.WriteString("rgb", StatusJson.Hex(_lastFrame.Rgb));   // EdgeFrame order
                 }
+                extra?.Invoke(w);
+                w.WriteEndObject();
+            }
+        }
+
+        // One entry of "capture.sources": this source's own state, whether or not it is chosen.
+        // state: written instead of its own (CaptureSources: "waiting" for a source stepped back).
+        public void WriteSourceJson(Utf8JsonWriter w, string name, bool chosen, string state = null)
+        {
+            lock (_lock)
+            {
+                long now = Environment.TickCount64;
+                w.WriteStartObject();
+                w.WriteString("name", name);
+                w.WriteString("state", state ?? (_paused ? "paused" : _final ? "unavailable" : _state));
+                w.WriteString("failure", _failure == CaptureFailure.None ? null : _failure.ToString().ToLowerInvariant());
+                w.WriteString("error", _error);
+                w.WriteBoolean("chosen", chosen);
+                w.WriteNumber("frames", _frames);
+                if (_lastFrame != null)
+                {
+                    w.WriteNumber("frameMs", _frameMs);
+                    w.WriteNumber("lastFrameAgoMs", now - _lastFrameTicks);
+                    w.WriteBoolean("picture", _badReads < _reads);
+                    if (_badReads > 0) w.WriteNumber("lastBadRet", _lastBadRet);
+                }
                 w.WriteEndObject();
             }
         }
@@ -191,12 +232,19 @@ namespace Service
         // Warnings are the configWarnings.
         public static void WriteService(Utf8JsonWriter w, string version, CaptureStatus capture,
             Action<Utf8JsonWriter> esp32, Action<Utf8JsonWriter> hyperHdr, OutputConfig outputs,
+            CaptureSettings captureSettings = null) =>
+            WriteService(w, version, (Action<Utf8JsonWriter>)capture.WriteJson, esp32, hyperHdr, outputs, captureSettings);
+
+        // capture writes the "capture" object (CaptureSources.WriteJson); null: capture isn't set
+        // up yet, written as waiting.
+        public static void WriteService(Utf8JsonWriter w, string version, Action<Utf8JsonWriter> capture,
+            Action<Utf8JsonWriter> esp32, Action<Utf8JsonWriter> hyperHdr, OutputConfig outputs,
             CaptureSettings captureSettings = null)
         {
             w.WriteStartObject();
             w.WriteString("version", version);
             w.WritePropertyName("capture");
-            capture.WriteJson(w);
+            (capture ?? (Action<Utf8JsonWriter>)new CaptureStatus().WriteJson)(w);
             if (captureSettings != null)
             {
                 w.WritePropertyName("captureSettings");

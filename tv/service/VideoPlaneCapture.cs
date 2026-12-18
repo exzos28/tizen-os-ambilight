@@ -4,35 +4,83 @@ using static System.FormattableString;
 
 namespace Service
 {
-    // One capture of the TV's video plane (SecVideoPlane on a TV, a fake in the tests).
+    // What a capture call's code means. Each library has its own codes, so each source says.
+    enum PlaneCode
+    {
+        Frame,      // a picture in Y / C
+        NoPicture,  // nothing to capture right now (a menu, no signal): normal, the strip goes dark
+        Protected,  // protected video, which the TV keeps from apps: dark, too
+        Unusable,   // this capture can't work in this process: the run fails for good (Library)
+        Error,      // anything else: MaxErrors in a row fail the run, and CaptureLoop retries
+    }
+
+    // One software capture of the picture as NV12 (SecVideoPlane, SecScreenCapture on a TV, a fake
+    // in the tests).
     interface IVideoPlaneSource
     {
-        // Captures a frame into Y / C. Returns the library's code (see VideoPlaneCapture) and the
-        // geometry fields it filled in; on an error they are whatever it left there.
+        // For messages: "video capture", "screen capture".
+        string Label { get; }
+        // Captures a frame into Y / C. Returns the library's code and the geometry fields it filled
+        // in; on an error they are whatever it left there.
         int Capture(out int retW, out int retH, out int retYPitch, out int retCPitch);
+        PlaneCode Meaning(int rc);
+        // Why a code that means Unusable ends this capture, for the status.
+        string UnusableReason(int rc);
+        // Full-range NV12 (0–255) rather than video range (16–235).
+        bool FullRange { get; }
         ReadOnlySpan<byte> Y { get; }
         ReadOnlySpan<byte> C { get; }
     }
 
-    // The software capture for TVs without the hardware one (Capture.Run): reads the video plane
-    // (secvideo_api_capture_video_main) and samples the same edge spots from it. CaptureRouter
-    // runs it in place of Capture.Run, on CaptureLoop's thread, with the same contract: true on a
-    // clean stop (token cancelled), false on failure, every frame to onFrame and status.
+    // The loop of the software captures (the video plane, secvideo_api_capture_video_main; the
+    // screen, secvideo_api_capture_screen): samples the same edge spots as the hardware capture
+    // (Capture.Run). CaptureSources runs it next to Capture.Run (VideoPlaneSource, ScreenSource), on
+    // its own CaptureLoop thread, with the same contract: true on a clean stop (token cancelled),
+    // false on failure, every frame to onFrame and status. Its "no picture" frames (black, one
+    // failed read) don't count as a picture for FrameArbiter.
     //
-    // The library's codes:
-    //   0    a frame;
-    //   -1   no picture right now (a menu, the TV's own UI, short gaps during playback): normal;
-    //   -4   protected video, which the TV keeps from apps;
-    //   -95  the implementation library isn't loaded (SecVideoPlane.Load explains why);
-    //   else an error, and so is a 0 with a frame size that can't be read (Nv12EdgeSampler.TryResolve;
-    //   a 0×0 size after a known one is fine). MaxErrors in a row end the run as failed, and
-    //   CaptureLoop retries.
-    // Without a picture (-1, -4) the strip goes dark after BlankAfterMs.
+    // What each code means comes from the source (PlaneCode). A Frame whose size can't be read
+    // (Nv12EdgeSampler.TryResolve; a 0×0 size after a known one is fine) is an Error. Without a
+    // picture (NoPicture, Protected) the strip goes dark after BlankAfterMs; the status then reports
+    // lastBadRet NoPicture (-1) or Protected (-4), whatever the library's code, which is logged. An
+    // error whose code is -1 or -4 (the screen capture's -1) is reported as -1001 / -1004, so the
+    // launcher doesn't take it for "no picture".
+    //
+    // The video plane's codes (SecVideoPlane): 0 a frame; -1 no picture right now (a menu, the TV's
+    // own UI, short gaps during playback); -4 protected video; -95 the implementation library isn't
+    // loaded (SecVideoPlane.Load explains why); else an error.
     //
     // Tizen-independent, so it is unit-tested in CI.
     static class VideoPlaneCapture
     {
         public const int NoPicture = -1, Protected = -4, NotImplemented = -95;
+
+        // The video plane's codes (secvideo_api_capture_video_main), see above.
+        public static PlaneCode VideoMainMeaning(int rc) => rc switch
+        {
+            0 => PlaneCode.Frame,
+            NoPicture => PlaneCode.NoPicture,
+            Protected => PlaneCode.Protected,
+            NotImplemented => PlaneCode.Unusable,
+            _ => PlaneCode.Error,
+        };
+        public const string VideoMainUnusable = "video capture is not available on this TV (secvideo_api_capture_video_main returned -95)";
+
+        // The screen capture's codes (secvideo_api_capture_screen, SecScreenCapture): the library's
+        // own (0 a frame; -4 protected video; anything else an error, -1 included: a wrong
+        // parameter or the capture lock, not "no picture"), plus ScreenFormatBase + the format of
+        // a frame that isn't 4:2:0 (3 = no signal: no picture; 1, 2 = 4:2:2, 4:4:4: an error),
+        // ScreenOutsideBuffers (it wrote into a guard band: unusable) and ScreenOdd (a return code
+        // of 1000 or more, or a format outside 0–3: an error).
+        public const int ScreenFormatBase = 1000, ScreenOutsideBuffers = 2000, ScreenOdd = 3000;
+        public static PlaneCode ScreenMeaning(int rc) => rc switch
+        {
+            0 => PlaneCode.Frame,
+            Protected => PlaneCode.Protected,
+            ScreenFormatBase + 3 => PlaneCode.NoPicture,
+            ScreenOutsideBuffers => PlaneCode.Unusable,
+            _ => PlaneCode.Error,
+        };
 
         public sealed class Timing
         {
@@ -52,6 +100,7 @@ namespace Service
             var black = new EdgeFrame(h, v, new byte[colors.Length]);
             EdgeFrame frame = null;
             long lastPictureTicks = Environment.TickCount64;
+            long lastFrameStart = -1; // start of the previous call, when it gave a picture
             bool loggedFirst = false;
 
             while (!token.IsCancellationRequested)
@@ -66,9 +115,10 @@ namespace Service
                     lastRc = rc;
                 }
 
-                if (rc == 0
+                var meaning = source.Meaning(rc);
+                if (meaning == PlaneCode.Frame
                     && Nv12EdgeSampler.TryResolve(retW, retH, yPitch, cPitch, source.Y.Length, source.C.Length, ref lastW, ref lastH, out var g)
-                    && Nv12EdgeSampler.Sample(source.Y, source.C, g, h, v, colors))
+                    && Nv12EdgeSampler.Sample(source.Y, source.C, g, h, v, colors, source.FullRange))
                 {
                     errors = 0;
                     lastPictureTicks = Environment.TickCount64;
@@ -80,34 +130,43 @@ namespace Service
                     // A frame handed out is never changed (outputs and the status may keep it).
                     if (frame == null || !colors.AsSpan().SequenceEqual(frame.Rgb))
                         frame = new EdgeFrame(h, v, (byte[])colors.Clone());
-                    status.Frame(frame, callMs, 1, 0, 0);
+                    // frameMs is the frame period (the launcher shows fps from it), not the call's
+                    // 4–8 ms: the loop waits out FrameMs between calls.
+                    int periodMs = lastFrameStart >= 0 ? (int)(start - lastFrameStart) : Math.Max(callMs, timing.FrameMs);
+                    lastFrameStart = start;
+                    status.Frame(frame, periodMs, 1, 0, 0);
                     onFrame(frame);
                     Wait(token, timing.FrameMs - callMs);
                     continue;
                 }
 
-                if (rc == NotImplemented)
+                if (meaning == PlaneCode.Unusable)
                 {
-                    status.Failed(CaptureFailure.Library, "video capture is not available on this TV (secvideo_api_capture_video_main returned -95)");
+                    status.Failed(CaptureFailure.Library, source.UnusableReason(rc));
                     return false;
                 }
 
-                if (rc == NoPicture || rc == Protected)
+                lastFrameStart = -1; // a gap isn't a frame period
+                bool noPicture = meaning == PlaneCode.NoPicture || meaning == PlaneCode.Protected;
+                if (noPicture)
                 {
                     errors = 0;
                 }
                 else if (++errors >= timing.MaxErrors)
                 {
-                    // rc 0 here: a frame whose size or pitch can't be read (retW × retH, pitches).
-                    status.Failed(CaptureFailure.Hardware, rc == 0
-                        ? Invariant($"video capture returns frames it can't read: {retW}x{retH}, pitch {yPitch}/{cPitch}")
-                        : Invariant($"video capture failed {errors} times in a row (last code {rc})"));
+                    // A Frame here: one whose size or pitch can't be read (retW × retH, pitches).
+                    status.Failed(CaptureFailure.Hardware, meaning == PlaneCode.Frame
+                        ? Invariant($"{source.Label} returns frames it can't read: {retW}x{retH}, pitch {yPitch}/{cPitch}")
+                        : Invariant($"{source.Label} failed {errors} times in a row (last code {rc})"));
                     return false;
                 }
 
                 if (Environment.TickCount64 - lastPictureTicks >= timing.BlankAfterMs)
                 {
-                    status.Frame(black, callMs, 1, 1, rc);
+                    int statusRc = meaning == PlaneCode.NoPicture ? NoPicture
+                        : meaning == PlaneCode.Protected ? Protected
+                        : rc == NoPicture || rc == Protected ? rc - 1000 : rc;
+                    status.Frame(black, callMs, 1, 1, statusRc);
                     onFrame(black);
                     frame = black;
                 }

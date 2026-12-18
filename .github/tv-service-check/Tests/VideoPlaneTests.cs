@@ -1,5 +1,5 @@
 // Tests for the video-plane capture: NV12 sampling, the capture loop's handling of the
-// library's codes, and CaptureRouter's choice between the hardware capture and the video plane.
+// library's codes, and the captureBackend setting.
 using System;
 using System.Collections.Generic;
 using System.Threading;
@@ -15,7 +15,6 @@ namespace Service
             ResolveTests();
             SampleTests();
             VideoPlaneLoopTests();
-            RouterTests();
             BackendModeTests();
         }
 
@@ -154,14 +153,20 @@ namespace Service
             private readonly byte[] _y, _c;
             private readonly CancellationTokenSource _cts;
             private readonly int _cancelAfter;
+            private readonly bool _screen;
             public int Calls;
 
-            public FakePlane(int[] codes, (int w, int h) size, CancellationTokenSource cts, int cancelAfter)
+            // screen: the screen capture's codes (VideoPlaneCapture.ScreenMeaning), else the video plane's.
+            public FakePlane(int[] codes, (int w, int h) size, CancellationTokenSource cts, int cancelAfter, bool screen = false)
             {
-                _codes = codes; _size = size; _cts = cts; _cancelAfter = cancelAfter;
+                _codes = codes; _size = size; _cts = cts; _cancelAfter = cancelAfter; _screen = screen;
                 (_y, _c) = Plane(960, 540, 960);
             }
 
+            public string Label => _screen ? "screen capture" : "video capture";
+            public PlaneCode Meaning(int rc) => _screen ? VideoPlaneCapture.ScreenMeaning(rc) : VideoPlaneCapture.VideoMainMeaning(rc);
+            public string UnusableReason(int rc) => _screen ? "wrote outside its buffers" : VideoPlaneCapture.VideoMainUnusable;
+            public bool FullRange => _screen;
             public ReadOnlySpan<byte> Y => _y;
             public ReadOnlySpan<byte> C => _c;
 
@@ -177,10 +182,10 @@ namespace Service
 
         private static readonly VideoPlaneCapture.Timing Fast = new VideoPlaneCapture.Timing { FrameMs = 0, IdleMs = 0, BlankAfterMs = 0, MaxErrors = 5 };
 
-        private static (bool clean, CaptureStatus status, List<EdgeFrame> frames, FakePlane plane) RunPlane(int[] codes, (int, int) size, int cancelAfter, VideoPlaneCapture.Timing timing = null)
+        private static (bool clean, CaptureStatus status, List<EdgeFrame> frames, FakePlane plane) RunPlane(int[] codes, (int, int) size, int cancelAfter, VideoPlaneCapture.Timing timing = null, bool screen = false)
         {
             var cts = new CancellationTokenSource();
-            var plane = new FakePlane(codes, size, cts, cancelAfter);
+            var plane = new FakePlane(codes, size, cts, cancelAfter, screen);
             var status = new CaptureStatus();
             var frames = new List<EdgeFrame>();
             bool clean = VideoPlaneCapture.Run(plane, 4, 3, frames.Add, (e, d) => { }, status, cts.Token, timing ?? Fast);
@@ -195,6 +200,10 @@ namespace Service
             Check(r.clean && r.frames.Count == 3 && !IsBlack(r.frames[0]), "rc 0: every call gives a frame; a cancelled token is a clean stop");
             Check(ReferenceEquals(r.frames[0], r.frames[2]), "an unchanged picture hands out the same frame (outputs may keep it)");
             Check(StatusJson.Build(r.status.WriteJson).Contains("\"state\":\"running\""), "frames set the state running");
+
+            r = RunPlane(new[] { 0, 0, 0 }, (960, 540), 3, new VideoPlaneCapture.Timing { FrameMs = 50, IdleMs = 0, BlankAfterMs = 0, MaxErrors = 5 });
+            int frameMs = System.Text.Json.JsonDocument.Parse(StatusJson.Build(r.status.WriteJson)).RootElement.GetProperty("frameMs").GetInt32();
+            Check(frameMs >= 45, $"frameMs is the frame period, not the call time (fps in the launcher): {frameMs} ms with FrameMs 50");
 
             r = RunPlane(new[] { 0, -1, -1 }, (960, 540), 3);
             Check(r.clean && r.frames.Count == 3 && !IsBlack(r.frames[0]) && IsBlack(r.frames[1]) && IsBlack(r.frames[2]),
@@ -223,66 +232,14 @@ namespace Service
                 "rc 0 with a size that can't be read: never read, the strip stays dark, and MaxErrors of them fail the run");
         }
 
-        private static void RouterTests()
-        {
-            CaptureRouter Router(CaptureBackend mode, CaptureStatus status, CaptureFailure ppiFailure, List<string> calls) =>
-                new CaptureRouter(mode,
-                    token => { calls.Add("ppi"); if (ppiFailure == CaptureFailure.None) return true; status.Failed(ppiFailure, "x"); return false; },
-                    token => { calls.Add("plane"); return true; },
-                    status, (e, d) => { });
-
-            var calls = new List<string>();
-            var status = new CaptureStatus();
-            var router = Router(CaptureBackend.Auto, status, CaptureFailure.Symbols, calls);
-            router.Run(CancellationToken.None);
-            router.Run(CancellationToken.None);
-            Check(string.Join(",", calls) == "ppi,plane,plane", "auto: no hardware capture (symbols) → the video plane at once, and on every later run");
-            Check(StatusJson.Build(status.WriteJson).Contains("\"backend\":\"videoPlane\""), "status says backend videoPlane");
-            Check(StatusJson.Build(status.WriteJson).Contains("\"failedAttempts\":0") && status.Failure == CaptureFailure.None,
-                "falling back to the video plane is not a failed start");
-
-            calls.Clear();
-            router = Router(CaptureBackend.Auto, new CaptureStatus(), CaptureFailure.Library, calls);
-            router.Run(CancellationToken.None);
-            Check(string.Join(",", calls) == "ppi,plane", "auto: no capture library → the video plane");
-
-            calls.Clear();
-            status = new CaptureStatus();
-            router = Router(CaptureBackend.Auto, status, CaptureFailure.Hardware, calls);
-            bool clean = router.Run(CancellationToken.None);
-            router.Run(CancellationToken.None);
-            router.Run(CancellationToken.None);
-            Check(!clean && string.Join(",", calls) == "ppi,ppi,ppi", "auto: a Hardware failure (not ready after boot) stays on the hardware capture");
-            Check(StatusJson.Build(status.WriteJson).Contains("\"backend\":\"ppi\""), "status says backend ppi");
-
-            calls.Clear();
-            router = Router(CaptureBackend.Auto, new CaptureStatus(), CaptureFailure.None, calls);
-            router.Run(CancellationToken.None);
-            Check(string.Join(",", calls) == "ppi", "auto: a working hardware capture never touches the video plane");
-
-            calls.Clear();
-            router = Router(CaptureBackend.Ppi, new CaptureStatus(), CaptureFailure.Symbols, calls);
-            router.Run(CancellationToken.None);
-            router.Run(CancellationToken.None);
-            Check(string.Join(",", calls) == "ppi,ppi", "ppi: never the video plane, even without hardware capture");
-
-            calls.Clear();
-            router = Router(CaptureBackend.VideoPlane, new CaptureStatus(), CaptureFailure.None, calls);
-            router.Run(CancellationToken.None);
-            Check(string.Join(",", calls) == "plane", "videoPlane: only the video plane");
-
-            var none = new CaptureStatus();
-            Check(!StatusJson.Build(none.WriteJson).Contains("backend"), "no backend in the status before the first run");
-        }
-
         private static void BackendModeTests()
         {
             var warnings = new List<string>();
-            Check(CaptureRouter.ParseMode(@"{ ""esp32"": { ""enabled"": true } }", warnings) == CaptureBackend.Auto && warnings.Count == 0, "captureBackend missing: auto");
-            Check(CaptureRouter.ParseMode("// c\n{ \"captureBackend\": \"videoPlane\", }", warnings) == CaptureBackend.VideoPlane, "captureBackend videoPlane (comments, trailing comma)");
-            Check(CaptureRouter.ParseMode(@"{ ""captureBackend"": ""ppi"" }", warnings) == CaptureBackend.Ppi, "captureBackend ppi");
-            Check(CaptureRouter.ParseMode(@"{ ""captureBackend"": ""fast"" }", warnings) == CaptureBackend.Auto && warnings.Count == 1, "unknown captureBackend: auto with a warning");
-            Check(CaptureRouter.ParseMode("not json", new List<string>()) == CaptureBackend.Auto, "broken file: auto");
+            Check(CaptureSources.ParseMode(@"{ ""esp32"": { ""enabled"": true } }", warnings) == CaptureBackend.Auto && warnings.Count == 0, "captureBackend missing: auto");
+            Check(CaptureSources.ParseMode("// c\n{ \"captureBackend\": \"videoPlane\", }", warnings) == CaptureBackend.VideoPlane, "captureBackend videoPlane (comments, trailing comma)");
+            Check(CaptureSources.ParseMode(@"{ ""captureBackend"": ""ppi"" }", warnings) == CaptureBackend.Ppi, "captureBackend ppi");
+            Check(CaptureSources.ParseMode(@"{ ""captureBackend"": ""fast"" }", warnings) == CaptureBackend.Auto && warnings.Count == 1, "unknown captureBackend: auto with a warning");
+            Check(CaptureSources.ParseMode("not json", new List<string>()) == CaptureBackend.Auto, "broken file: auto");
             Check(OutputConfig.Parse(@"{ ""captureBackend"": ""videoPlane"", ""esp32"": { ""enabled"": true } }").Warnings.Count == 0,
                 "the output config ignores captureBackend (older services read the same file)");
         }
