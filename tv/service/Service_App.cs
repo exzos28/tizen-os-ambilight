@@ -28,6 +28,7 @@ namespace Service
         private CaptureSources _capture;
         private System.Threading.Timer _resources;
         private ProcessStats.Sample _lastStats;
+        private Dictionary<string, long> _lastThreads = new Dictionary<string, long>();
         // The software capture (TVs without the hardware one); loaded on its first run, capture thread only.
         private StatusPort _statusPort;
         private string _version;   // package version, null if it could not be read
@@ -170,16 +171,20 @@ namespace Service
 
             // What the captures cost: memory and CPU of the whole process every 30 s.
             _lastStats = ProcessStats.Read();
+            _lastThreads = ProcessStats.ReadThreads();
             _resources = new System.Threading.Timer(_ => LogResources(), null, 30_000, 30_000);
         }
 
         private void LogResources()
         {
             var now = ProcessStats.Read();
+            var threads = ProcessStats.ReadThreads();
             double cpu = ProcessStats.CpuPercent(_lastStats, now);
+            string busiest = ProcessStats.BusiestThreads(_lastThreads, threads, now.AtMs - _lastStats.AtMs);
             _lastStats = now;
+            _lastThreads = threads;
             var capture = _capture;
-            SendLog("Resources", Invariant($"rssKb={now.RssKb} cpu={(cpu < 0 ? "?" : cpu.ToString("0.0", CultureInfo.InvariantCulture))}% heap={GC.GetTotalMemory(false)} chosen={capture?.Chosen ?? "none"} videoPlane={(capture?.IsActive(CaptureSources.VideoPlane) == true ? "active" : "waiting")}"));
+            SendLog("Resources", Invariant($"rssKb={now.RssKb} cpu={(cpu < 0 ? "?" : cpu.ToString("0.0", CultureInfo.InvariantCulture))}% heap={GC.GetTotalMemory(false)} chosen={capture?.Chosen ?? "none"} videoPlane={(capture?.IsActive(CaptureSources.VideoPlane) == true ? "active" : "waiting")} threads=[{busiest}]"));
         }
 
         // The package version from tizen-manifest.xml / config.xml (synced from package.json

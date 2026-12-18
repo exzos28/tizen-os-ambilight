@@ -185,7 +185,7 @@ service runs its captures side by side and picks per frame whose colors go out
   tried after the hardware capture (on a TV without it, the video plane's error says it needs a
   Partner certificate). `capture.sources[]` lists every capture (`state` with `unavailable`, `chosen`,
   `picture`, …). Diagnostics adds one line per capture to
-  the report. The service logs `Resources` (RSS, CPU, chosen capture) every 30 s.
+  the report. The service logs `Resources` (RSS, CPU, chosen capture, the busiest threads) every 30 s.
 
 ### Video-plane capture
 

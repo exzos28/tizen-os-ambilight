@@ -2,6 +2,7 @@
 // final failures, and CaptureSources wiring the two together with the status.
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text.Json;
 using System.Threading;
 
@@ -425,6 +426,16 @@ namespace Service
             // pid (comm with spaces) state ppid … field 14 utime, 15 stime (in ticks).
             Check(ProcessStats.ParseCpuTicks("123 (dotnet launcher) S 1 2 3 4 5 6 7 8 9 10 250 50 0 0 20 0") == 300, "/proc/self/stat: utime + stime after the command name");
             Check(ProcessStats.ParseCpuTicks("garbage") == -1, "unreadable stat: -1");
+            Check(ProcessStats.ParseThreadName("4242 (Capture-videoPl) S 1 2 3") == "Capture-videoPl" && ProcessStats.ParseThreadName("1 (a (b)) S") == "a (b)"
+                  && ProcessStats.ParseThreadName("garbage") == null, "/proc/self/task/<tid>/stat: the thread name");
+            var before = new Dictionary<string, long> { ["Capture-ppi"] = 100, ["HyperHDR sender"] = 50, ["gone"] = 10 };
+            var after = new Dictionary<string, long> { ["Capture-ppi"] = 130, ["HyperHDR sender"] = 50, ["Capture-videoPl"] = 600, [".NET TP Worker"] = 2 };
+            Check(ProcessStats.BusiestThreads(before, after, 30_000) == "Capture-videoPl 20.0%; Capture-ppi 1.0%",
+                "busiest threads: share of one core, busiest first, under 1% and ended threads left out");
+            Check(ProcessStats.BusiestThreads(before, after, 0) == "" && ProcessStats.BusiestThreads(before, new Dictionary<string, long>(), 30_000) == "",
+                "busiest threads: nothing for no time or no readings");
+            var threads = ProcessStats.ReadThreads();
+            Check(!OperatingSystem.IsLinux() || (threads.Count > 0 && threads.Values.All(t => t >= 0)), "reads this process's own threads on Linux");
             var stats = ProcessStats.Read();
             Check(!OperatingSystem.IsLinux() || (stats.RssKb > 0 && stats.CpuTicks >= 0), "reads this process's own /proc on Linux");
         }

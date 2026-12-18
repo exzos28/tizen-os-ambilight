@@ -81,7 +81,7 @@ service/
   CaptureSources.cs   Runs the captures side by side (hardware, video plane, screen), status of each
   FrameArbiter.cs     Picks whose frames reach the outputs: ranking, stale captures, blanking
   NativeCaptureSources.cs  The hardware capture, the video plane and the screen as CaptureSources sources
-  ProcessStats.cs     RSS and CPU from /proc for the Resources log line
+  ProcessStats.cs     RSS, CPU and per-thread CPU from /proc for the Resources log line
   SecVideoPlane.cs    Video-plane capture via libvideo-capture (loads the libtzcapturec stub)
   SecScreenCapture.cs Screen capture via libsec-video-capture (#55): guarded buffers, ARM32 only
   CrashGuard.cs       Keeps a capture that took the service down off until the next version
