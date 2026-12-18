@@ -341,7 +341,7 @@ while it is shown. The status poll pauses while the test pattern is open. Deskto
 
 The regions are laid out around the sample points ([Capture pipeline](#capture-pipeline-capturecs)):
 on the 1920×1080 stage, 8×8 px blocks 165 px in from the top and bottom and 125 px from the sides, at the middle of each quarter
-(top, bottom) and third (left, right) of the edge. Edge bands are 160 px deep, so every point
+(top, bottom) and third (left, right) of the edge. Edge bands are 174 px deep, so every point
 sits inside its own side's band.
 
 | `id` | Pattern | What to look for |
