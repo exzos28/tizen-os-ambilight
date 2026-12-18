@@ -1,5 +1,15 @@
 # tizen-os-ambilight
 
+## 1.6.0
+
+### Minor Changes
+
+- [#75](https://github.com/exzos28/tizen-os-ambilight/pull/75) [`a55604c`](https://github.com/exzos28/tizen-os-ambilight/commit/a55604c567eb11ccb96a6b0b63da27e9986f0213) Thanks [@exzos28](https://github.com/exzos28)! - HyperHDR: an experimental *Full picture* switch in Outputs (`hyperhdr.fullFrame`). HyperHDR then gets the video itself, downsampled to 160×90, instead of the image made from the 14 edge samples, whenever the TV's video capture has a picture; menus and protected video fall back to the edges ([#74](https://github.com/exzos28/tizen-os-ambilight/issues/74)). The video capture also got the guard bands and crash guard of the screen capture.
+
+### Patch Changes
+
+- [#76](https://github.com/exzos28/tizen-os-ambilight/pull/76) [`7cf4d64`](https://github.com/exzos28/tizen-os-ambilight/commit/7cf4d64c60c06c0a2346616bb66d4c709b3c8b4d) Thanks [@exzos28](https://github.com/exzos28)! - HyperHDR: a comma or the Arabic comma "،" that the TV keyboard types in place of the dot in the host is now read as a dot, so `192،168.50.184` connects instead of retrying forever with "Name or service not known". A host with a character that can't be in an address (a space, "/") is refused with an error that names it.
+
 ## 1.5.1
 
 ### Patch Changes
