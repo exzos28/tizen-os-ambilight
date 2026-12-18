@@ -32,6 +32,14 @@ namespace Service
         ReadOnlySpan<byte> C { get; }
     }
 
+    // Takes the pictures of a software capture (HyperHdrFeed: the full frame for HyperHDR, #74).
+    // Wanted is read before every frame, so nothing is downsampled while nobody wants it.
+    interface IPictureSink
+    {
+        bool Wanted { get; }
+        void Offer(PictureFrame picture);
+    }
+
     // The loop of the software captures (the video plane, secvideo_api_capture_video_main; the
     // screen, secvideo_api_capture_screen): samples the same edge spots as the hardware capture
     // (Capture.Run). CaptureSources runs it next to Capture.Run (VideoPlaneSource, ScreenSource), on
@@ -46,6 +54,9 @@ namespace Service
     // error whose code is -1 or -4 (the screen capture's -1) is reported as -1001 / -1004, so the
     // launcher doesn't take it for "no picture".
     //
+    // With a picture sink that wants them, every frame also becomes a PictureFrame
+    // (Nv12Downsampler), from the same capture call.
+    //
     // The video plane's codes (SecVideoPlane): 0 a frame; -1 no picture right now (a menu, the TV's
     // own UI, short gaps during playback); -4 protected video; -95 the implementation library isn't
     // loaded (SecVideoPlane.Load explains why); else an error.
@@ -55,13 +66,16 @@ namespace Service
     {
         public const int NoPicture = -1, Protected = -4, NotImplemented = -95;
 
-        // The video plane's codes (secvideo_api_capture_video_main), see above.
+        // The video plane's codes (secvideo_api_capture_video_main), see above, plus
+        // VideoOutsideBuffers (SecVideoPlane: it wrote into a guard band, unusable).
+        public const int VideoOutsideBuffers = 2000;
         public static PlaneCode VideoMainMeaning(int rc) => rc switch
         {
             0 => PlaneCode.Frame,
             NoPicture => PlaneCode.NoPicture,
             Protected => PlaneCode.Protected,
             NotImplemented => PlaneCode.Unusable,
+            VideoOutsideBuffers => PlaneCode.Unusable,
             _ => PlaneCode.Error,
         };
         public const string VideoMainUnusable = "video capture is not available on this TV (secvideo_api_capture_video_main returned -95)";
@@ -91,7 +105,8 @@ namespace Service
         }
 
         public static bool Run(IVideoPlaneSource source, int h, int v, Action<EdgeFrame> onFrame,
-            Action<string, string> log, CaptureStatus status, CancellationToken token, Timing timing = null)
+            Action<string, string> log, CaptureStatus status, CancellationToken token, Timing timing = null,
+            IPictureSink pictures = null)
         {
             timing ??= new Timing();
             int lastW = 0, lastH = 0;
@@ -102,6 +117,7 @@ namespace Service
             long lastPictureTicks = Environment.TickCount64;
             long lastFrameStart = -1; // start of the previous call, when it gave a picture
             bool loggedFirst = false;
+            long pictureCount = 0, pictureMs = 0;   // the first 100 pictures' downsampling time, logged once
 
             while (!token.IsCancellationRequested)
             {
@@ -136,7 +152,9 @@ namespace Service
                     lastFrameStart = start;
                     status.Frame(frame, periodMs, 1, 0, 0);
                     onFrame(frame);
-                    Wait(token, timing.FrameMs - callMs);
+                    if (pictures != null && pictures.Wanted) OfferPicture(source, g, pictures, log, ref pictureCount, ref pictureMs);
+                    // The frame period counts the sampling and downsampling too.
+                    Wait(token, timing.FrameMs - (int)(Environment.TickCount64 - start));
                     continue;
                 }
 
@@ -173,6 +191,22 @@ namespace Service
                 Wait(token, timing.IdleMs - callMs);
             }
             return true;
+        }
+
+        private static void OfferPicture(IVideoPlaneSource source, PlaneGeometry g, IPictureSink pictures,
+            Action<string, string> log, ref long count, ref long totalMs)
+        {
+            long start = Environment.TickCount64;
+            var picture = Nv12Downsampler.Downsample(source.Y, source.C, g, source.FullRange);
+            if (picture == null) return;
+            long ms = Environment.TickCount64 - start;
+            pictures.Offer(picture);
+            if (count < 100)
+            {
+                totalMs += ms;
+                if (++count == 1) log("PictureFirst", Invariant($"{picture.Width}x{picture.Height} from {g.W}x{g.H}, {ms} ms (with JIT)"));
+                else if (count == 100) log("PictureTime", Invariant($"{picture.Width}x{picture.Height} from {g.W}x{g.H}, {totalMs / 100.0:0.0} ms on average over 100"));
+            }
         }
 
         private static void Wait(CancellationToken token, int ms)

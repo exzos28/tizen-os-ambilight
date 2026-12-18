@@ -840,6 +840,15 @@ export interface HyperHdrOutputSettings {
    * @default 150
    */
   priority?: number
+  /**
+   * Send HyperHDR the video's whole frame, downsampled to 160×90, instead of the image made from
+   * the 14 edge samples, whenever the TV's video capture has a picture (experimental, since
+   * 1.6.0). The video capture then runs all the time HyperHDR is connected (more CPU); menus, this
+   * app and protected video fall back to the edges. ESP32 controllers always get the edges.
+   *
+   * @default false
+   */
+  fullFrame?: boolean
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -964,6 +973,12 @@ export interface HyperHdrOutputSettingsInEffect {
    * @default 150
    */
   priority: number
+  /**
+   * Missing from services older than 1.6.0.
+   *
+   * @default false
+   */
+  fullFrame?: boolean
 }
 
 /**
@@ -1266,7 +1281,52 @@ export interface HyperHdrOutputEnabled {
   replies: number
   /** Message of the last connection error. */
   lastError: string | null
+  /**
+   * The full frame is on (`hyperhdr.fullFrame`). Missing from services older than 1.6.0, like the
+   * fields below.
+   */
+  fullFrame?: boolean
+  /**
+   * What HyperHDR gets now. `edges`: the image made from the 14 edge samples. `picture`: the
+   * video's downsampled full frame.
+   */
+  image?: HyperHdrImageKind
+  /**
+   * Why HyperHDR gets the edges with the full frame on. `disconnected`: HyperHDR isn't connected
+   * (the video capture isn't asked for pictures then). `noPicture`: the video capture has no
+   * picture (a menu, this app, protected video, or no video capture on this TV). `dark`: its
+   * picture stays black while the hardware capture sees one (protected video on some firmware).
+   * `starting`: pictures just came back; the switch waits 0.5 s.
+   */
+  edgesWhy?: HyperHdrEdgesWhy
+  /**
+   * Full-frame pictures sent since the service started (with the full frame on).
+   *
+   * @minimum 0
+   */
+  pictures?: number
 }
+
+/**
+ * What HyperHDR gets now. `edges`: the image made from the 14 edge samples. `picture`: the video's
+ * downsampled full frame.
+ */
+export type HyperHdrImageKind = 'edges' | 'picture'
+
+/** Every HyperHdrImageKind, in schema order. */
+export const HyperHdrImageKindValues = ['edges', 'picture'] as const
+
+/**
+ * Why HyperHDR gets the edges with the full frame on. `disconnected`: HyperHDR isn't connected
+ * (the video capture isn't asked for pictures then). `noPicture`: the video capture has no picture
+ * (a menu, this app, protected video, or no video capture on this TV). `dark`: its picture stays
+ * black while the hardware capture sees one (protected video on some firmware). `starting`:
+ * pictures just came back; the switch waits 0.5 s.
+ */
+export type HyperHdrEdgesWhy = 'disconnected' | 'noPicture' | 'dark' | 'starting'
+
+/** Every HyperHdrEdgesWhy, in schema order. */
+export const HyperHdrEdgesWhyValues = ['disconnected', 'noPicture', 'dark', 'starting'] as const
 
 /** TCP output to HyperHDR. */
 export type HyperHdrOutputStatus = OutputDisabled | HyperHdrOutputEnabled

@@ -31,7 +31,7 @@ namespace Service
         private readonly CancellationTokenSource _cts = new CancellationTokenSource();
         private Thread _sender;
 
-        private EdgeFrame _pending;          // mailbox, swapped atomically
+        private HyperHdrImage _pending;      // mailbox, swapped atomically
         private Socket _socket;              // owned by the sender thread
         private int _generation;             // bumps on every (re)connect; stale readers ignore themselves
         private long _sent, _replied;        // messages awaiting a reply = _sent - _replied
@@ -62,7 +62,10 @@ namespace Service
         public bool IsConnected => Volatile.Read(ref _socket) != null;
 
         // Status panel section. "connected" with replies > 0 means HyperHDR is answering.
-        public void WriteStatus(Utf8JsonWriter w)
+        public void WriteStatus(Utf8JsonWriter w) => WriteStatus(w, null);
+
+        // extra adds fields (HyperHdrFeed: which image HyperHDR gets).
+        public void WriteStatus(Utf8JsonWriter w, Action<Utf8JsonWriter> extra)
         {
             w.WriteStartObject();
             w.WriteBoolean("enabled", true);
@@ -70,6 +73,7 @@ namespace Service
             w.WriteBoolean("connected", IsConnected);
             w.WriteNumber("replies", RepliesReceived);
             w.WriteString("lastError", _lastError);
+            extra?.Invoke(w);
             w.WriteEndObject();
         }
 
@@ -79,9 +83,12 @@ namespace Service
             _sender.Start();
         }
 
-        public void Offer(EdgeFrame frame)
+        // An EdgeFrame at the configured image size.
+        public void Offer(EdgeFrame frame) => Offer(HyperHdrImage.Of(frame));
+
+        public void Offer(HyperHdrImage image)
         {
-            Interlocked.Exchange(ref _pending, frame);
+            Interlocked.Exchange(ref _pending, image);
             _wake.Set();
         }
 
@@ -104,7 +111,7 @@ namespace Service
         {
             var token = _cts.Token;
             var wakeOrStop = new[] { _wake, token.WaitHandle };
-            byte[] image = null;   // rendered frame, reused (EncodeRawImage copies it)
+            byte[] image = null;   // rendered edges, reused while the size stays (EncodeRawImage copies it)
             while (!token.IsCancellationRequested)
             {
                 try
@@ -130,12 +137,19 @@ namespace Service
                     if (reason != null) { Drop(reason); continue; }
                     if (stale) { Drop(Invariant($"no reply for {LivenessMs} ms")); continue; }
 
-                    var frame = Interlocked.Exchange(ref _pending, null);
-                    if (frame == null) continue;
+                    var next = Interlocked.Exchange(ref _pending, null);
+                    if (next == null) continue;
 
-                    image ??= new byte[_settings.ImageWidth * _settings.ImageHeight * 3];
-                    EdgeImage.Render(frame, _settings.ImageWidth, _settings.ImageHeight, image);
-                    Send(HyperHdrProtocol.EncodeRawImage(image, _settings.ImageWidth, _settings.ImageHeight));
+                    if (next.Picture != null)
+                    {
+                        Send(HyperHdrProtocol.EncodeRawImage(next.Picture.Rgb, next.Picture.Width, next.Picture.Height));
+                        continue;
+                    }
+                    int w = next.Width > 0 ? next.Width : _settings.ImageWidth;
+                    int h = next.Height > 0 ? next.Height : _settings.ImageHeight;
+                    if (image == null || image.Length != w * h * 3) image = new byte[w * h * 3];
+                    EdgeImage.Render(next.Edges, w, h, image);
+                    Send(HyperHdrProtocol.EncodeRawImage(image, w, h));
                 }
                 catch (Exception ex)
                 {

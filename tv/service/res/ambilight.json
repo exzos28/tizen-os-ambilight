@@ -20,6 +20,7 @@
     "port": 19400,         // HyperHDR → Network services → Flatbuffers server port
     "priority": 150,       // 50–250; lower wins. HyperHDR's own grabbers use 240/245
     "imageWidth": 64,      // size of the image synthesised from the edge samples
-    "imageHeight": 36
+    "imageHeight": 36,
+    "fullFrame": false     // experimental: send the video itself (160×90) when there is a picture (docs/HYPERHDR.md)
   }
 }

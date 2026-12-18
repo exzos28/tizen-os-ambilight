@@ -134,4 +134,61 @@ namespace Service
 
         private static int Clamp(int val, int min, int max) => val < min ? min : val > max ? max : val;
     }
+
+    // Turns a whole NV12 frame into a PictureFrame (the full frame for HyperHDR, #74): every output
+    // pixel is the average of its block of the source, converted like the edge samples
+    // (Nv12EdgeSampler.ToRgb / ToRgbFull). Blocks of 4 or more pixels are read at every second row
+    // and column: a 960×540 plane gives 6×6 blocks, of which 9 luma and 9 chroma pairs are read, so
+    // a frame costs ~260 000 reads instead of ~780 000. No unsafe code (the tests build without it).
+    static class Nv12Downsampler
+    {
+        // A width × height picture of the frame in g, or null if the buffers are too small for g or
+        // the frame is smaller than the picture.
+        public static PictureFrame Downsample(ReadOnlySpan<byte> y, ReadOnlySpan<byte> uv, PlaneGeometry g, bool fullRange,
+            int width = PictureFrame.MaxWidth, int height = PictureFrame.MaxHeight)
+        {
+            if (g.W < width || g.H < height || g.YPitch < g.W || g.CPitch < g.W
+                || (long)g.YPitch * g.H > y.Length || (long)g.CPitch * (g.H / 2) > uv.Length)
+                return null;
+
+            var rgb = new byte[width * height * 3];
+            Span<byte> px = stackalloc byte[3];
+            int o = 0;
+            for (int oy = 0; oy < height; oy++)
+            {
+                int y0 = oy * g.H / height, y1 = Math.Max(y0 + 1, (oy + 1) * g.H / height);
+                int ys = y1 - y0 >= 4 ? 2 : 1;
+                for (int ox = 0; ox < width; ox++)
+                {
+                    int x0 = ox * g.W / width, x1 = Math.Max(x0 + 1, (ox + 1) * g.W / width);
+                    int xs = x1 - x0 >= 4 ? 2 : 1;
+
+                    int sy = 0, n = 0;
+                    for (int row = y0; row < y1; row += ys)
+                    {
+                        int line = row * g.YPitch;
+                        for (int col = x0; col < x1; col += xs) { sy += y[line + col]; n++; }
+                    }
+
+                    // Chroma: one U, V pair per 2×2 pixels, at the even column of each pair.
+                    int su = 0, sv = 0, m = 0;
+                    int c0 = y0 / 2, c1 = Math.Max(c0 + 1, (y1 + 1) / 2);
+                    int p0 = x0 & ~1, p1 = Math.Max(p0 + 2, (x1 + 1) & ~1);
+                    int cs = c1 - c0 >= 2 ? ys : 1, ps = p1 - p0 >= 4 ? 2 * xs : 2;
+                    for (int row = c0; row < c1 && row < g.H / 2; row += cs)
+                    {
+                        int line = row * g.CPitch;
+                        for (int col = p0; col + 1 < p1 && col + 1 < g.W; col += ps) { su += uv[line + col]; sv += uv[line + col + 1]; m++; }
+                    }
+                    if (m == 0) { su = 128; sv = 128; m = 1; }
+
+                    if (fullRange) Nv12EdgeSampler.ToRgbFull((double)sy / n, (double)su / m, (double)sv / m, px);
+                    else Nv12EdgeSampler.ToRgb((double)sy / n, (double)su / m, (double)sv / m, px);
+                    rgb[o++] = px[0]; rgb[o++] = px[1]; rgb[o++] = px[2];
+                }
+            }
+            return new PictureFrame(width, height, rgb);
+        }
+    }
 }
+

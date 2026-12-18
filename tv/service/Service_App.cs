@@ -19,6 +19,8 @@ namespace Service
         // Swapped by ApplyOutputs (main thread), read by OnFrame (capture thread).
         private volatile Esp32Output _esp32;
         private volatile HyperHdrOutput _hyperHdr;
+        // What HyperHDR gets: the edges, or the video's full frame (hyperhdr.fullFrame, #74).
+        private HyperHdrFeed _feed;
         private OutputConfig _config;   // in effect; main thread only
         // Swapped by set-capture (main thread), read by the capture thread before every frame.
         private volatile CaptureSettings _captureSettings;
@@ -114,6 +116,8 @@ namespace Service
             // The launcher's saved outputs (set-outputs) if there are valid ones, otherwise
             // res/ambilight.json from the package.
             var config = OutputConfig.LoadEffective(Path.Combine(DirectoryInfo.Resource, Config.OutputConfigFile), SavedOutputsPath);
+            _feed = new HyperHdrFeed(image => _hyperHdr?.Offer(image), () => _hyperHdr?.IsConnected == true,
+                () => _capture?.IsPaused == true, (e, d) => SendLog(e, d));
             // The delay saved with set-capture, otherwise this TV model's default.
             _captureSettings = CaptureSettings.Load(ReadModel(), SavedCapturePath);
 
@@ -148,10 +152,17 @@ namespace Service
             Action<string, string> log = (e, d) => SendLog(e, d);
             var sources = CaptureSources.ForMode(mode,
                 new PpiSource((e, d) => SendLog(e, $"source={CaptureSources.Ppi} {d}"), () => _captureSettings.DelayMs),
-                new VideoPlaneSource(DirectoryInfo.Resource, (e, d) => SendLog(e, $"source={CaptureSources.VideoPlane} {d}")),
+                new VideoPlaneSource(DirectoryInfo.Resource, new CrashGuard(Path.Combine(DirectoryInfo.Data, Config.VideoPlaneGuardFile), _version),
+                    _feed.SinkFor(CaptureSources.VideoPlane, VideoPlaneSource.FrameStaleMs),
+                    (e, d) => SendLog(e, $"source={CaptureSources.VideoPlane} {d}")),
                 new ScreenSource(new CrashGuard(Path.Combine(DirectoryInfo.Data, Config.ScreenCaptureGuardFile), _version),
+                    _feed.SinkFor(CaptureSources.Screen, ScreenSource.FrameStaleMs),
                     (e, d) => SendLog(e, $"source={CaptureSources.Screen} {d}")));
             _capture = new CaptureSources(sources, OnFrame, log, 2000, new[] { 1_000, 2_000, 3_000, 5_000, 10_000, 30_000 });
+            // The full frame needs the video plane running while HyperHDR is connected, whatever the
+            // hardware capture does (never the screen capture: tested on one model only).
+            if (!_capture.Pin(CaptureSources.VideoPlane, () => _feed.Wanted) && _config.HyperHdr.FullFrame)
+                SendLog("ConfigWarning", $"hyperhdr.fullFrame needs the video plane, which captureBackend {mode} doesn't run: HyperHDR gets the edges");
             _capture.Start();
 
             // What the captures cost: memory and CPU of the whole process every 30 s.
@@ -204,7 +215,7 @@ namespace Service
             var capture = _capture;
             return StatusJson.Build(w => StatusJson.WriteService(w, _version, capture != null ? (Action<Utf8JsonWriter>)capture.WriteJson : null,
                 esp32 != null ? (Action<Utf8JsonWriter>)esp32.WriteStatus : null,
-                hyperHdr != null ? (Action<Utf8JsonWriter>)hyperHdr.WriteStatus : null,
+                hyperHdr != null ? (Action<Utf8JsonWriter>)(w => hyperHdr.WriteStatus(w, _feed.WriteJson)) : null,
                 _config, _captureSettings));
         }
 
@@ -214,7 +225,9 @@ namespace Service
         private void OnFrame(EdgeFrame frame)
         {
             _esp32?.Send(frame);        // UDP, non-blocking
-            _hyperHdr?.Offer(frame);    // mailbox; sent on the HyperHDR thread
+            // HyperHDR: these edges or the full frame (HyperHdrFeed); a mailbox, sent on its thread.
+            // Called under FrameArbiter's lock, so Chosen is this frame's source (null for black).
+            if (_hyperHdr != null) _feed.OnEdges(frame, _capture?.Chosen);
         }
 
         #endregion
@@ -265,6 +278,7 @@ namespace Service
             }
 
             _config = next;
+            _feed.FullFrame = next.HyperHdr.Enabled && next.HyperHdr.FullFrame;
             var hyperHdr = _hyperHdr;
             SendLog("Config", $"source={(next.Source == OutputSource.Saved ? "saved" : "package")} esp32={next.Esp32Enabled} hyperhdr={(hyperHdr != null ? hyperHdr.Endpoint : "off")}");
             foreach (var warning in next.Warnings) SendLog("ConfigWarning", warning);

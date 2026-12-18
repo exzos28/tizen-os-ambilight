@@ -85,6 +85,9 @@ service/
   SecVideoPlane.cs    Video-plane capture via libvideo-capture (loads the libtzcapturec stub)
   SecScreenCapture.cs Screen capture via libsec-video-capture (#55): guarded buffers, ARM32 only
   CrashGuard.cs       Keeps a capture that took the service down off until the next version
+  GuardedBuffer.cs    Native buffers with guard bands for the software captures
+  PictureFrame.cs     The video's downsampled full frame for HyperHDR (#74)
+  HyperHdrFeed.cs     Decides whether HyperHDR gets the edges or the full frame
   VideoPlaneCapture.cs  Software capture loop (video plane, screen): frames, "no picture", failures → EdgeFrame
   Nv12EdgeSampler.cs  NV12 frame → the same edge samples as the hardware capture
   native/             libtzcapturec stub: C source, build.sh, check.sh (output in res/)

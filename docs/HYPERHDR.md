@@ -14,6 +14,17 @@ TV service ── 14 edge samples ──► 64×36 image ──► HyperHDR Flat
 
 The TV measures 14 points along the screen edges (~7 updates/s). For HyperHDR the service turns them into a small image: every pixel takes the color of the nearest screen edge, interpolated along that edge — the same interpolation the ESP32 firmware uses. HyperHDR treats it like any other video source and maps it to LEDs with its own LED layout.
 
+## Full picture (experimental)
+
+With **Full picture** on (Outputs in the TV app, or `hyperhdr.fullFrame`), HyperHDR gets the video itself, downsampled to 160×90, instead of the image made from 14 samples, so every LED follows its own part of the picture ([#74](https://github.com/exzos28/tizen-os-ambilight/issues/74)).
+
+- **Where it comes from**: the TV's software video capture (the video plane, [ARCHITECTURE.md](ARCHITECTURE.md#video-plane-capture)), from the same capture call as the edge samples. It needs the capture to work on the TV: usually a Partner certificate.
+- **When**: while the video plane has a picture. Menus, the TV app itself and protected video (Netflix, HDMI with HDCP) have none: HyperHDR gets the edges then, also at 160×90, so its image size doesn't change. Pictures come back after 0.5 s without a gap. If the picture stays black for a second while the hardware capture sees one (protected video on some firmware), the edges are used too.
+- **What it costs**: the video plane then runs all the time HyperHDR is connected, next to the hardware capture: about 10 % of one CPU core more on a QN92D. Off while HyperHDR isn't connected.
+- **ESP32 controllers** keep getting the 14 samples.
+- **Colors**: the video plane holds the picture before the TV's own processing. On 2025 TVs it can be HDR (PQ), which looks washed out; HyperHDR's HDR tone mapping for Flatbuffers is one switch for every source, so it doesn't help here. Keep HyperHDR's black-border detection off.
+- **Status**: Outputs and the status's `hyperhdr.image` say whether HyperHDR gets the picture or the edges, and `edgesWhy` why the edges.
+
 ## Setup
 
 **1. HyperHDR (v20 or newer)**
@@ -64,6 +75,7 @@ the package, so changing it means rebuilding and reinstalling — see
 | `hyperhdr.port` | `19400` | HyperHDR's Flatbuffers server port |
 | `hyperhdr.priority` | `150` | HyperHDR shows the source with the **lowest** number. Its own USB/system grabbers use 240/245, so 150 overrides them while the TV is streaming |
 | `hyperhdr.imageWidth` / `imageHeight` | `64` / `36` | 8–256. Larger doesn't add detail (there are only 14 samples), only makes each LED area smoother |
+| `hyperhdr.fullFrame` | `false` | Send the video's full frame when there is one ([Full picture](#full-picture-experimental)) |
 
 An invalid section is disabled and reported as a `ConfigWarning` event in the service log (see [tools/server.py](../tools/README.md)). Settings sent with `set-outputs` use the same keys, ranges and defaults (without the image size, which always comes from `res/ambilight.json`), but an invalid value there rejects the whole change instead.
 
@@ -79,7 +91,7 @@ An invalid section is disabled and reported as a `ConfigWarning` event in the se
 ## Limitations
 
 - **TV standby**: what capture returns while the TV is in standby has not been measured. If the service keeps sending black frames, the TV source keeps its priority in HyperHDR until the service stops.
-- **Same samples for every output**: the number of sample points is shared by all outputs; raising it for HyperHDR also lowers the ESP32 frame rate.
+- **Same samples for every output**: the number of sample points is shared by all outputs; raising it for HyperHDR also lowers the ESP32 frame rate. The [full picture](#full-picture-experimental) gives HyperHDR more where the video capture works.
 
 ## Third-party code
 

@@ -37,6 +37,7 @@ namespace Service
             CaptureLoopTests();
             VideoPlaneTests();
             ParallelCaptureTests();
+            FullFrameTests();
             WriteSamples("out");
             WriteContractSamples(Path.Combine("out", "contract"));
 
@@ -898,7 +899,13 @@ namespace Service
             saved.Save(savedPath);
             var loaded = OutputConfig.LoadEffective(packagePath, savedPath);
             using (var hh = new HyperHdrOutput(loaded.HyperHdr, quiet))
+            {
                 Write("status.outputs-saved.json", ServiceText("1.2.0", new CaptureStatus(), esp32.WriteStatus, hh.WriteStatus, loaded));
+                // HyperHDR getting the video's full frame (#74).
+                var feed = new HyperHdrFeed(_ => { }, () => true, () => false, quiet) { FullFrame = true };
+                for (long t = 0; t <= 600; t += 100) feed.OnPicture(Pic(100), CaptureSources.VideoPlane, 1000, t);
+                Write("status.full-frame.json", ServiceText("1.6.0", new CaptureStatus(), esp32.WriteStatus, w => hh.WriteStatus(w, x => feed.WriteJson(x, 650)), loaded));
+            }
             File.WriteAllText(savedPath, "{ \"esp32\": ");
             Write("status.outputs-package-fallback.json", ServiceText("1.2.0", new CaptureStatus(), esp32.WriteStatus, null, OutputConfig.LoadEffective(packagePath, savedPath)));
             Directory.Delete(tmp, true);
@@ -947,6 +954,28 @@ namespace Service
             Check(output.IsConnected, "still connected after 6 s of streaming");
             Check(output.RepliesReceived >= 30, $"HyperHDR replied to the register + images (replies={output.RepliesReceived})");
             lock (log) Check(!log.Exists(l => l.StartsWith("HyperHdrReplyError")), "no error replies from HyperHDR");
+
+            // The full frame (#74): 160×90 pictures and 64×36 edges in turn on one connection.
+            // HyperHDR must take the image size changing between messages.
+            long before = output.RepliesReceived;
+            for (int i = 0; i < 40; i++)
+            {
+                if (i % 10 < 5)
+                {
+                    var pixels = new byte[160 * 90 * 3];
+                    for (int k = 0; k < pixels.Length; k += 3) { pixels[k] = (byte)(i * 6); pixels[k + 1] = (byte)(k / 3 % 160); pixels[k + 2] = 40; }
+                    output.Offer(HyperHdrImage.Of(new PictureFrame(160, 90, pixels)));
+                }
+                else
+                {
+                    var rgb = new byte[2 * (4 + 3) * 3];
+                    for (int k = 0; k < rgb.Length; k += 3) { rgb[k] = 40; rgb[k + 1] = (byte)(i * 6); rgb[k + 2] = 200; }
+                    output.Offer(new EdgeFrame(4, 3, rgb));
+                }
+                Thread.Sleep(100);
+            }
+            Check(output.IsConnected && output.RepliesReceived >= before + 30, $"pictures and edges of different sizes on one connection get replies (replies {output.RepliesReceived - before} of 40)");
+            lock (log) Check(!log.Exists(l => l.StartsWith("HyperHdrReplyError")), "no error replies when the image size changes");
 
             // Ask HyperHDR whether our source is registered, while still connected.
             string info = "";
