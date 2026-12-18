@@ -21,6 +21,7 @@ namespace Service
         private volatile HyperHdrOutput _hyperHdr;
         // What HyperHDR gets: the edges, or the video's full frame (hyperhdr.fullFrame, #74).
         private HyperHdrFeed _feed;
+        private CaptureBackend _captureMode;
         private OutputConfig _config;   // in effect; main thread only
         // Swapped by set-capture (main thread), read by the capture thread before every frame.
         private volatile CaptureSettings _captureSettings;
@@ -160,9 +161,11 @@ namespace Service
                     (e, d) => SendLog(e, $"source={CaptureSources.Screen} {d}")));
             _capture = new CaptureSources(sources, OnFrame, log, 2000, new[] { 1_000, 2_000, 3_000, 5_000, 10_000, 30_000 });
             // The full frame needs the video plane running while HyperHDR is connected, whatever the
-            // hardware capture does (never the screen capture: tested on one model only).
-            if (!_capture.Pin(CaptureSources.VideoPlane, () => _feed.Wanted) && _config.HyperHdr.FullFrame)
-                SendLog("ConfigWarning", $"hyperhdr.fullFrame needs the video plane, which captureBackend {mode} doesn't run: HyperHDR gets the edges");
+            // hardware capture does. The screen capture isn't pinned (tested on one model only), but
+            // where it runs anyway (a TV with neither of the others) its pictures are used too.
+            _captureMode = mode;
+            _capture.Pin(CaptureSources.VideoPlane, () => _feed.Wanted);
+            WarnFullFrameWithoutPictures(_config);
             _capture.Start();
 
             // What the captures cost: memory and CPU of the whole process every 30 s.
@@ -279,9 +282,17 @@ namespace Service
 
             _config = next;
             _feed.FullFrame = next.HyperHdr.Enabled && next.HyperHdr.FullFrame;
+            if (_capture != null) WarnFullFrameWithoutPictures(next);
             var hyperHdr = _hyperHdr;
             SendLog("Config", $"source={(next.Source == OutputSource.Saved ? "saved" : "package")} esp32={next.Esp32Enabled} hyperhdr={(hyperHdr != null ? hyperHdr.Endpoint : "off")}");
             foreach (var warning in next.Warnings) SendLog("ConfigWarning", warning);
+        }
+
+        // captureBackend "ppi" runs no software capture, so there are no pictures for the full frame.
+        private void WarnFullFrameWithoutPictures(OutputConfig config)
+        {
+            if (config.HyperHdr.Enabled && config.HyperHdr.FullFrame && _captureMode == CaptureBackend.Ppi)
+                SendLog("ConfigWarning", "hyperhdr.fullFrame needs a software capture, and captureBackend ppi runs none: HyperHDR gets the edges");
         }
 
         OutputConfig ICommandTarget.Outputs => _config;

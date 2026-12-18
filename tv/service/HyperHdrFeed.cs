@@ -61,6 +61,7 @@ namespace Service
         private int _pictureStaleMs;
         private long _lastPictureAt = -1, _pictureSince = -1, _darkSince = -1, _otherBrightAt = -1;
         private bool _usingPicture;
+        private bool _afterDark;   // on the edges because of the dark check: dark pictures restart the 0.5 s wait
         private long _pictures;
 
         // connected: HyperHDR is connected now (pictures are only made then). paused: the captures
@@ -82,7 +83,7 @@ namespace Service
             {
                 if (_fullFrame == value) return;
                 _fullFrame = value;
-                lock (_lock) { _usingPicture = false; _lastPictureAt = _pictureSince = _darkSince = -1; }
+                lock (_lock) { _usingPicture = _afterDark = false; _lastPictureAt = _pictureSince = _darkSince = -1; }
                 _log("HyperHdrImage", value ? "full frame on" : "full frame off");
             }
         }
@@ -127,8 +128,10 @@ namespace Service
                 else _darkSince = -1;
 
                 bool mismatch = Mismatch(now);
+                if (_usingPicture && mismatch) Use(false, "dark");
+                // Back from a dark fallback only after SwitchUpMs of pictures that aren't dark.
+                if (!_usingPicture && (mismatch || (_afterDark && picture.MeanRgb <= _t.DarkMax))) _pictureSince = now;
                 if (!_usingPicture && !mismatch && now - _pictureSince >= _t.SwitchUpMs) Use(true, null);
-                else if (_usingPicture && mismatch) Use(false, "dark");
                 if (!_usingPicture) return;
                 _send(HyperHdrImage.Of(picture));
                 _pictures++;
@@ -163,6 +166,7 @@ namespace Service
         private void Use(bool picture, string why)
         {
             _usingPicture = picture;
+            _afterDark = why == "dark";
             _log("HyperHdrImage", picture ? $"picture from {_pictureSource}" : $"edges ({why})");
         }
 

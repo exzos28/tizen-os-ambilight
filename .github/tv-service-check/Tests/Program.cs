@@ -337,7 +337,7 @@ namespace Service
             Check(!File.Exists(saved + ".tmp"), "saving leaves no temp file behind");
             var savedKeys = new List<string>();
             foreach (var p in JsonDocument.Parse(File.ReadAllText(saved)).RootElement.GetProperty("hyperhdr").EnumerateObject()) savedKeys.Add(p.Name);
-            Check(string.Join(",", savedKeys) == "enabled,host,port,priority", "the saved file holds only the set-outputs keys (no image size)");
+            Check(string.Join(",", savedKeys) == "enabled,host,port,priority", "the saved file holds only the set-outputs keys (no image size; fullFrame only when on, so 1.5.x can still read it)");
             cfg = OutputConfig.LoadEffective(package, saved);
             Check(cfg.Source == OutputSource.Saved && cfg.Esp32Enabled && cfg.HyperHdr.Enabled && cfg.HyperHdr.Host == "192.168.1.50"
                   && cfg.HyperHdr.Port == 19400 && cfg.HyperHdr.Priority == 100 && cfg.Warnings.Count == 0,

@@ -82,19 +82,26 @@ namespace Service
             }
 
             if (!_safe) _guard.Arm();
-            bool clean = VideoPlaneCapture.Run(_plane, Config.TargetCaptureW, Config.TargetCaptureH,
-                frame => { MarkSafe(); onFrame(frame); }, Log, status, token, Timing, _pictures);
-            MarkSafe();
-            if (_plane.Violated)
+            try
             {
-                // It wrote outside its buffers: never again, in this process or the next.
-                _guard.Violation();
-                _failure = CaptureFailure.Library;
-                _error = _plane.UnusableReason(VideoPlaneCapture.VideoOutsideBuffers);   // the screen's code is the same 2000
-                _plane = null;
+                return VideoPlaneCapture.Run(_plane, Config.TargetCaptureW, Config.TargetCaptureH,
+                    frame => { MarkSafe(); onFrame(frame); }, Log, status, token, Timing, _pictures);
             }
-            else if (!_safe) _guard.Disarm();   // the run ended without taking the process down
-            return clean;
+            finally
+            {
+                // Also when the run threw (CaptureLoop logs it and retries): only a process that
+                // died inside the run may leave its strike.
+                MarkSafe();
+                if (_plane.Violated)
+                {
+                    // It wrote outside its buffers: never again, in this process or the next.
+                    _guard.Violation();
+                    _failure = CaptureFailure.Library;
+                    _error = _plane.UnusableReason(VideoPlaneCapture.VideoOutsideBuffers);   // the screen's code is the same 2000
+                    _plane = null;
+                }
+                else if (!_safe) _guard.Disarm();   // the run ended without taking the process down
+            }
         }
 
         private void Load()
@@ -108,8 +115,8 @@ namespace Service
                 return;
             }
             _guard.Arm();
-            _plane = LoadNative(out _failure, out _error);
-            _guard.Disarm();   // loading returned: the library's constructors didn't take the process down
+            try { _plane = LoadNative(out _failure, out _error); }
+            finally { _guard.Disarm(); }   // loading returned: the library's constructors didn't take the process down
         }
 
         private void MarkSafe()

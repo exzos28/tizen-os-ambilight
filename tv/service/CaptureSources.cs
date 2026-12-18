@@ -253,6 +253,7 @@ namespace Service
                     {
                         _betterSince[i] = -1;
                         if (_status[i].IsFinal || (_loops[i].Started && !_standby[i])) continue;
+                        if (now < _startedAt + _startDelayMs) continue;   // not before the captures' start delay (boot)
                         _log("CaptureJoin", $"source={_sources[i].Name} pinned");
                         if (_standby[i]) { _standby[i] = false; _loops[i].Restart(); }
                         else StartLoop(i);

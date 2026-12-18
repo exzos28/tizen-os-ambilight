@@ -141,6 +141,7 @@ namespace Service
             Check(sent[sent.Count - 1].Edges != null, "dark for DarkMs while the hardware capture is bright: the edges");
             Check(FeedJson(feed, 1750).GetProperty("edgesWhy").GetString() == "dark", "status: dark");
             feed.OnPicture(Pic(100), Vp, 1000, 1800);
+            Check(sent[sent.Count - 1].Edges != null, "after the dark fallback one bright picture doesn't switch back at once");
             feed.OnPicture(Pic(100), Vp, 1000, 2300);
             Check(sent[sent.Count - 1].Picture != null, "bright again: back to the pictures");
 

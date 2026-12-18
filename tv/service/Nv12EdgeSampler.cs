@@ -138,8 +138,9 @@ namespace Service
     // Turns a whole NV12 frame into a PictureFrame (the full frame for HyperHDR, #74): every output
     // pixel is the average of its block of the source, converted like the edge samples
     // (Nv12EdgeSampler.ToRgb / ToRgbFull). Blocks of 4 or more pixels are read at every second row
-    // and column: a 960×540 plane gives 6×6 blocks, of which 9 luma and 9 chroma pairs are read, so
-    // a frame costs ~260 000 reads instead of ~780 000. No unsafe code (the tests build without it).
+    // and column: a 960×540 plane gives 6×6 blocks, of which 9 luma samples and 4 chroma pairs are
+    // read, so a frame costs ~190 000 reads instead of ~780 000. No unsafe code (the tests build
+    // without it).
     static class Nv12Downsampler
     {
         // A width × height picture of the frame in g, or null if the buffers are too small for g or

@@ -205,7 +205,9 @@ namespace Service
             w.WriteString("host", HyperHdr.Host);
             w.WriteNumber("port", HyperHdr.Port);
             w.WriteNumber("priority", HyperHdr.Priority);
-            w.WriteBoolean("fullFrame", HyperHdr.FullFrame);
+            // Only when on: a file without it is what 1.5.x wrote and can still read (it takes no
+            // unknown keys), so going back to 1.5.x keeps the outputs.
+            if (HyperHdr.FullFrame) w.WriteBoolean("fullFrame", true);
             w.WriteEndObject();
             w.WriteEndObject();
         }
