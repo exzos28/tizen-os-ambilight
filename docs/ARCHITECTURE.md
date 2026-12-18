@@ -143,17 +143,20 @@ service runs its captures side by side and picks per frame whose colors go out
 | Capture | Normal video | Protected video, HDCP | Menus, launcher, test pattern | Notes |
 |---|---|---|---|---|
 | Hardware (`ppi`) | yes | yes | yes | 2022+ models; colors after the TV's picture processing |
-| Video plane (`videoPlane`) | yes | no (`-4`) | no (`-1`) | Partner certificate; colors before it, BT.601 |
+| Video plane (`videoPlane`) | yes | no (`-4`) | no (`-1`) | Partner certificate on most TVs; colors before it, BT.601 |
+| Screen (`screen`) | yes | unknown | yes, on the AU9000 tested | Only where neither of the others exists; full-range BT.601 |
 
 - **Ranking**: the hardware capture first (it sees everything, with the colors the screen
-  shows), the video plane second.
+  shows), the video plane second, the screen capture last (tested on one model).
 - **Who runs** (`"captureBackend"` in `res/ambilight.json`): `auto` starts the hardware capture;
   the video plane joins at once on a TV without it (`library` / `symbols`), or after 10 s without
   a hardware picture (not ready as in #60 / #67, every read failing; longer than the retries right
   after boot), and runs next to it. After the hardware capture has been chosen for 30 s the video
   plane steps back (its loop paused, `sources[].state` `waiting`) until it is needed again. A TV
-  whose hardware capture starts within 10 s never loads the video plane. `parallel` starts both (for measuring),
-  `ppi` / `videoPlane` only one. Each capture has its own `CaptureLoop` (thread
+  whose hardware capture starts within 10 s never loads the video plane. The screen capture starts
+  only when both are gone from the TV (`library` / `symbols`), never because they have no picture.
+  `parallel` starts the hardware capture and the video plane (for measuring), `ppi` / `videoPlane`
+  / `screen` only one. Each capture has its own `CaptureLoop` (thread
   `Capture-<name>`, retries, pause / resume) and `CaptureStatus`; one the TV lacks (`library` /
   `symbols`) is not retried, not even on resume.
 - **Choice** (`FrameArbiter`): a capture counts while its last picture is younger than its stale
@@ -168,9 +171,9 @@ service runs its captures side by side and picks per frame whose colors go out
   paused.
 - **Status**: `capture` is the primary capture's state, `backend` its name: the chosen one; with
   none chosen the best-ranked running one (the video plane's *no picture* while the launcher is on
-  screen), then the best-ranked one that is retrying; when the TV has neither, the last one tried
-  (on a TV without the hardware capture, the video plane's error says it needs a Partner
-  certificate). `capture.sources[]` lists every capture (`state` with `unavailable`, `chosen`,
+  screen), then the best-ranked one that is retrying; when the TV has none, the best-ranked one
+  tried after the hardware capture (on a TV without it, the video plane's error says it needs a
+  Partner certificate). `capture.sources[]` lists every capture (`state` with `unavailable`, `chosen`,
   `picture`, …). Diagnostics adds one line per capture to
   the report. The service logs `Resources` (RSS, CPU, chosen capture) every 30 s.
 
@@ -194,7 +197,29 @@ a few TVs only ([RESEARCH.md](RESEARCH.md#video-plane-capture-libvideo-capture))
   gaps in playback) and `-4` protected video: not failures, reported as frames without a picture
   (one failed read with `lastBadRet` -1 / -4); `-95` the implementation didn't load (`library`);
   50 other errors in a row fail the run (`hardware`) and `CaptureLoop` retries.
-- **Needs** a Partner certificate: with a Public one the TV refuses `libvideo-capture` itself.
+- **Needs** a Partner certificate on the TVs reported so far: with a Public one they refuse
+  `libvideo-capture` itself. A 2024 QN92D captures with a Public one.
+
+### Screen capture
+
+The older software capture (`SecScreenCapture.cs`, `ScreenSource` in `NativeCaptureSources.cs`),
+contributed for an AU9000 in [#55](https://github.com/exzos28/tizen-os-ambilight/pull/55):
+`secvideo_api_capture_screen` from `libsec-video-capture.so.0` returns a 320 × 180 NV12 frame, full
+range, of the screen (the AU9000 showed its UI too). It runs through the same loop as the video
+plane (`VideoPlaneCapture.Run`, every 120 ms) with its own codes and the same 14 spots
+([RESEARCH.md](RESEARCH.md#screen-capture-libsec-video-capture)).
+
+- **When**: only on a TV with neither the hardware capture nor the video plane (`auto`), or forced
+  (`"captureBackend": "screen"`; CI builds a `tv-package-screen` test package for PRs). Never in
+  `parallel`, next to captures that work. 32-bit ARM only.
+- **Codes**: `0` a frame; `-4` protected video (dark, not a failure); format `3` no signal (no
+  picture); everything else, `-1` and 4:2:2 / 4:4:4 frames included, an error: 50 in a row fail
+  the run (`hardware`) and `CaptureLoop` retries. The flag at offset 28 is logged when it changes
+  (`ScreenFlag`).
+- **Safety**: every buffer has guard bands; a write into one turns the capture off for good.
+  `CrashGuard` counts each start in `screen-capture.guard` in the app's data directory and clears
+  it after 250 calls; if the service dies twice in a row before that, or a guard band was hit, the
+  capture stays off until the next app version (`library` failure saying why).
 
 **Tested hardware** (Samsung 4K TV, Tizen 9.0, SDP platform):
 

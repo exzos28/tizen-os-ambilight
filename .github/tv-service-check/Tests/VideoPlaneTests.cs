@@ -153,14 +153,20 @@ namespace Service
             private readonly byte[] _y, _c;
             private readonly CancellationTokenSource _cts;
             private readonly int _cancelAfter;
+            private readonly bool _screen;
             public int Calls;
 
-            public FakePlane(int[] codes, (int w, int h) size, CancellationTokenSource cts, int cancelAfter)
+            // screen: the screen capture's codes (VideoPlaneCapture.ScreenMeaning), else the video plane's.
+            public FakePlane(int[] codes, (int w, int h) size, CancellationTokenSource cts, int cancelAfter, bool screen = false)
             {
-                _codes = codes; _size = size; _cts = cts; _cancelAfter = cancelAfter;
+                _codes = codes; _size = size; _cts = cts; _cancelAfter = cancelAfter; _screen = screen;
                 (_y, _c) = Plane(960, 540, 960);
             }
 
+            public string Label => _screen ? "screen capture" : "video capture";
+            public PlaneCode Meaning(int rc) => _screen ? VideoPlaneCapture.ScreenMeaning(rc) : VideoPlaneCapture.VideoMainMeaning(rc);
+            public string UnusableReason(int rc) => _screen ? "wrote outside its buffers" : VideoPlaneCapture.VideoMainUnusable;
+            public bool FullRange => _screen;
             public ReadOnlySpan<byte> Y => _y;
             public ReadOnlySpan<byte> C => _c;
 
@@ -176,10 +182,10 @@ namespace Service
 
         private static readonly VideoPlaneCapture.Timing Fast = new VideoPlaneCapture.Timing { FrameMs = 0, IdleMs = 0, BlankAfterMs = 0, MaxErrors = 5 };
 
-        private static (bool clean, CaptureStatus status, List<EdgeFrame> frames, FakePlane plane) RunPlane(int[] codes, (int, int) size, int cancelAfter, VideoPlaneCapture.Timing timing = null)
+        private static (bool clean, CaptureStatus status, List<EdgeFrame> frames, FakePlane plane) RunPlane(int[] codes, (int, int) size, int cancelAfter, VideoPlaneCapture.Timing timing = null, bool screen = false)
         {
             var cts = new CancellationTokenSource();
-            var plane = new FakePlane(codes, size, cts, cancelAfter);
+            var plane = new FakePlane(codes, size, cts, cancelAfter, screen);
             var status = new CaptureStatus();
             var frames = new List<EdgeFrame>();
             bool clean = VideoPlaneCapture.Run(plane, 4, 3, frames.Add, (e, d) => { }, status, cts.Token, timing ?? Fast);

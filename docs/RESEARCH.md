@@ -107,12 +107,64 @@ The fallback for TVs without the hardware PPI ([ARCHITECTURE.md](ARCHITECTURE.md
   own apps, ~57 ms over HDMI, SDR plane), 2023 S90C (Tizen 8, ~33 ms), 2020 TU7000 (Tizen 5.5,
   without the stub; reports 0×0 every other call). The plane is PQ on a 2025 S84F (Tizen 9).
   Protected video in the TV's own apps returns `-4`; HDCP sources over HDMI were captured.
-- **Caveats reported**: a Partner certificate is required; after standby a 2021 TV only captured
-  again after a cold boot; killing a process mid-call can leave the TV's scaler stuck until reboot.
+- **Caveats reported**: a Partner certificate is required (a 2024 QN92D captures with a Public
+  one); after standby a 2021 TV only captured again after a cold boot; killing a process mid-call
+  can leave the TV's scaler stuck until reboot.
 
 Credit: the stub, the `-95` diagnosis and the per-model findings come from
 [TizenAmbilight](https://github.com/RitwickVerma/TizenAmbilight) (MIT): PR #17 by tomarsnap, the
 2021 path fix by rikels, reports by lcshmn and nemus-viride in issue #2.
+
+## Screen capture (libsec-video-capture)
+
+The capture of last resort ([ARCHITECTURE.md](ARCHITECTURE.md#screen-capture)). Found, mapped and
+tested by the owner of a UE50AU9000UXRU (2021, Tizen 6.0, firmware T-NKLADEUC-2330.2) in
+[#55](https://github.com/exzos28/tizen-os-ambilight/pull/55), whose notes follow.
+
+On that TV none of the three RGB measurement symbols is exported by `libvideoenhance.so`,
+including the `ppi_ve_`, `ve_` and `cs_ve_` aliases
+([#54](https://github.com/exzos28/tizen-os-ambilight/issues/54)), and
+`libvideo-capture-impl-sec.so` failed to load because its `libtzcapturec.so` dependency was denied
+(the stub of the video-plane capture above wasn't tried there). The distinct older library
+`libsec-video-capture.so.0` loads and exports a callable C entry point:
+
+```c
+int secvideo_api_capture_screen(int requested_width, int requested_height, void *info);
+```
+
+The ARM32 call layout was inspected in that TV's library and exercised in a separate signed
+diagnostic app. The older C API is also described by another implementation in
+[HyperTizen PR #8](https://github.com/reisxd/HyperTizen/pull/8); the code here was written
+independently, with no source from that GPL project.
+
+| Byte offset | ARM32 field |
+|---|---|
+| 0, 4 | Caller-supplied Y and UV buffer capacities, 32-bit integers |
+| 8, 12 | Returned width and height, 32-bit integers |
+| 16, 20 | Caller-supplied Y and UV pointers, 32-bit |
+| 24 | Returned format; 0 for tightly packed NV12 (HyperTizen's notes: 1 = 4:2:2, 2 = 4:4:4, 3 = none) |
+| 28 | A flag, 0 on the tested sources (HyperTizen's notes: unknown) |
+
+The firmware writes more fields up to offset 60, a timestamp among them, so a 36-byte interop
+struct is too short: the service reserves a 128-byte header, a 1 MiB Y and a 2 MiB UV buffer, each
+with guard bands, well over the requested 320 × 180. The chroma is U, V (NV12), and known UI
+patches matched full-range BT.601. HyperTizen also lists `secvideo_api_capture_screen_video_only`
+and `secvideo_api_capture_screen_unlock` and reads `-1` as a wrong parameter or the capture lock,
+`-4` as DRM (not verified here).
+
+Validation on the AU9000, with a separate Partner-signed package on the TV's .NET 3.1 runtime:
+
+- A first 320 × 180 frame returned 0 in 37 ms; twelve repeated captures returned 0 with the header
+  and plane guards intact.
+- Four known color quadrants and a later permutation came back in the right places (changing
+  frames, U / V order, clockwise edges).
+- A local, unprotected H.264 SDR video in the TV's HTML5 video element was captured while it
+  played: a decoded video source as well as UI.
+- More than 4,000 frames over eight minutes at about 8.3 fps, with no failed reads or UDP errors;
+  three pause / resume cycles.
+
+Protected streaming apps, HDMI, broadcast TV, HDR, other firmware and other models have **not**
+been verified.
 
 ## Hue Sync internals (decompiled)
 

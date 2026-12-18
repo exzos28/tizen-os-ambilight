@@ -22,6 +22,7 @@
 // Capture source, on top of any state but unsupported:
 // ?capture=videoPlane  the software capture of the video plane (a TV without the hardware one)
 // ?capture=noPicture   the same with no video on screen (ret -1: a menu or this launcher)
+// ?capture=screen      the screen capture (a TV with neither of the others, e.g. an AU9000)
 // The frame time follows the delay (7 batches of 2 slots).
 
 import {
@@ -126,11 +127,11 @@ export function createMock(state: MockState, preset: MockOutputs = readMockOutpu
         retryInMs: 30000 - ((now - t0) % 30000),
       };
     }
-    if (plane === 'videoPlane' || plane === 'noPicture') {
+    if (plane === 'videoPlane' || plane === 'noPicture' || plane === 'screen') {
       const frames = Math.floor((now - t0) / 80);
-      const base = { backend: 'videoPlane' as const, failure: null, error: null, failedAttempts: 0, frames };
+      const base = { backend: plane === 'screen' ? 'screen' as const : 'videoPlane' as const, failure: null, error: null, failedAttempts: 0, frames };
       if (paused) return { ...base, state: 'paused' };
-      const picture = plane === 'videoPlane';
+      const picture = plane !== 'noPicture';
       return {
         ...base, state: 'running', frameMs: picture ? 80 : 0, lastFrameAgoMs: (now - t0) % 80,
         reads: 1, badReads: picture ? 0 : 1, lastBadRet: picture ? 0 : -1,

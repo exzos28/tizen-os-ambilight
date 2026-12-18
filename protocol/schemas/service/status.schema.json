@@ -80,8 +80,8 @@
     },
     "CaptureBackend": {
       "title": "CaptureBackend",
-      "enum": ["ppi", "videoPlane"],
-      "description": "A capture. `ppi`: the hardware measurement (`libvideoenhance`). `videoPlane`: the software capture of the video plane (`libvideo-capture`). Since 1.5.0 they run side by side and the service picks whose frames reach the outputs (`capture.sources`)."
+      "enum": ["ppi", "videoPlane", "screen"],
+      "description": "A capture. `ppi`: the hardware measurement (`libvideoenhance`). `videoPlane`: the software capture of the video plane (`libvideo-capture`). `screen`: the older software capture of the screen (`libsec-video-capture`, tested on an AU9000), only on a TV with neither of the others. Since 1.5.0 they run side by side and the service picks whose frames reach the outputs (`capture.sources`)."
     },
     "HwCondition": {
       "title": "HwCondition",
@@ -102,7 +102,7 @@
     },
     "CaptureStatus": {
       "title": "CaptureStatus",
-      "description": "Screen capture state: that of the primary capture (the one whose frames reach the outputs; with none, the best-ranked running one, then the best-ranked retrying one, else the last one tried), see `backend` and `sources`. The frame fields (`frameMs` … `rgb`) are present once it captured a frame since the last (re)start.",
+      "description": "Screen capture state: that of the primary capture (the one whose frames reach the outputs; with none, the best-ranked running one, then the best-ranked retrying one, else the best-ranked one tried after the hardware capture), see `backend` and `sources`. The frame fields (`frameMs` … `rgb`) are present once it captured a frame since the last (re)start.",
       "type": "object",
       "additionalProperties": false,
       "required": ["state", "failure", "error", "failedAttempts", "frames"],

@@ -3,8 +3,9 @@
 // Reference: docs/HYPERHDR.md and docs/ARCHITECTURE.md.
 {
   // Screen capture: "auto" (the hardware capture; the experimental video-plane capture joins it
-  // when the hardware capture has no picture), "parallel" (both from the start, for testing),
-  // "ppi" (hardware only) or "videoPlane" (video plane only, for testing).
+  // when the hardware capture has no picture, the screen capture only on a TV with neither),
+  // "parallel" (hardware and video plane from the start, for testing), or one only, for testing:
+  // "ppi", "videoPlane", "screen".
   // "captureBackend": "auto",
 
   // Stream to ESP32 controllers found by UDP broadcast (this project's firmware).

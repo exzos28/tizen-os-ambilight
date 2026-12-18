@@ -14,6 +14,7 @@ namespace Service
             ArbiterTests();
             FinalFailureTests();
             CaptureSourcesTests();
+            ScreenCaptureTests();
             ProcessStatsTests();
         }
 
@@ -239,13 +240,14 @@ namespace Service
         {
             var ppi = new FakeSource(CaptureSources.Ppi, 300, Solid(100));
             var plane = new FakeSource(CaptureSources.VideoPlane, 300, Solid(200));
-            var auto = CaptureSources.ForMode(CaptureBackend.Auto, ppi, plane);
-            Check(auto.Count == 2 && auto[0].Item1 == ppi && auto[0].Item2 == 0 && auto[1].Item1 == plane && auto[1].Item2 == CaptureSources.VideoPlaneJoinAfterMs,
+            var screen = new FakeSource(CaptureSources.Screen, 300, Solid(50));
+            var auto = CaptureSources.ForMode(CaptureBackend.Auto, ppi, plane, screen);
+            Check(auto[0].Item1 == ppi && auto[0].Item2 == 0 && auto[1].Item1 == plane && auto[1].Item2 == CaptureSources.VideoPlaneJoinAfterMs,
                 "auto: the hardware capture first; the video plane joins after 10 s without its picture");
-            var parallel = CaptureSources.ForMode(CaptureBackend.Parallel, ppi, plane);
+            var parallel = CaptureSources.ForMode(CaptureBackend.Parallel, ppi, plane, screen);
             Check(parallel.Count == 2 && parallel[0].Item1 == ppi && parallel[1].Item2 == 0, "parallel: both from the start, hardware first");
-            Check(CaptureSources.ForMode(CaptureBackend.Ppi, ppi, plane).Count == 1 && CaptureSources.ForMode(CaptureBackend.Ppi, ppi, plane)[0].Item1 == ppi, "ppi: the hardware capture only");
-            Check(CaptureSources.ForMode(CaptureBackend.VideoPlane, ppi, plane)[0].Item1 == plane, "videoPlane: the video plane only");
+            Check(CaptureSources.ForMode(CaptureBackend.Ppi, ppi, plane, screen).Count == 1 && CaptureSources.ForMode(CaptureBackend.Ppi, ppi, plane, screen)[0].Item1 == ppi, "ppi: the hardware capture only");
+            Check(CaptureSources.ForMode(CaptureBackend.VideoPlane, ppi, plane, screen)[0].Item1 == plane, "videoPlane: the video plane only");
 
             // A TV whose hardware capture works: the video plane never starts.
             var sink = new Sink();
@@ -389,7 +391,7 @@ namespace Service
             {
                 sources.Start();
                 Check(WaitFor(() => Volatile.Read(ref noPlane.Runs) == 1 && CaptureJson(sources).GetProperty("backend").GetString() == "videoPlane"),
-                    "neither capture: the primary is the video plane, the last one tried");
+                    "neither capture: the primary is the video plane, the first one after the hardware capture");
                 Check(CaptureJson(sources).GetProperty("failure").GetString() == "library", "… with its library failure");
             }
 

@@ -75,6 +75,10 @@ namespace Service
             Marshal.WriteInt32(_param, OffCAddr, _c.ToInt32());
         }
 
+        public string Label => "video capture";
+        public PlaneCode Meaning(int rc) => VideoPlaneCapture.VideoMainMeaning(rc);
+        public string UnusableReason(int rc) => VideoPlaneCapture.VideoMainUnusable;
+        public bool FullRange => false;
         public ReadOnlySpan<byte> Y => new ReadOnlySpan<byte>((void*)_y, PlaneBytes);
         public ReadOnlySpan<byte> C => new ReadOnlySpan<byte>((void*)_c, PlaneBytes);
 

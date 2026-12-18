@@ -148,7 +148,9 @@ namespace Service
             Action<string, string> log = (e, d) => SendLog(e, d);
             var sources = CaptureSources.ForMode(mode,
                 new PpiSource((e, d) => SendLog(e, $"source={CaptureSources.Ppi} {d}"), () => _captureSettings.DelayMs),
-                new VideoPlaneSource(DirectoryInfo.Resource, (e, d) => SendLog(e, $"source={CaptureSources.VideoPlane} {d}")));
+                new VideoPlaneSource(DirectoryInfo.Resource, (e, d) => SendLog(e, $"source={CaptureSources.VideoPlane} {d}")),
+                new ScreenSource(new CrashGuard(Path.Combine(DirectoryInfo.Data, Config.ScreenCaptureGuardFile), _version),
+                    (e, d) => SendLog(e, $"source={CaptureSources.Screen} {d}")));
             _capture = new CaptureSources(sources, OnFrame, log, 2000, new[] { 1_000, 2_000, 3_000, 5_000, 10_000, 30_000 });
             _capture.Start();
 

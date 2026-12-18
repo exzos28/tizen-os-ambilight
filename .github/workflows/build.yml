@@ -151,7 +151,7 @@ jobs:
     if: github.event_name == 'pull_request'
     strategy:
       matrix:
-        backend: [videoPlane, parallel]
+        backend: [videoPlane, parallel, screen]
     uses: ./.github/workflows/tv-package.yml
     with:
       capture-backend: ${{ matrix.backend }}

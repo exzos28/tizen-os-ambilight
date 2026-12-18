@@ -59,4 +59,80 @@ namespace Service
             return VideoPlaneCapture.Run(_plane, Config.TargetCaptureW, Config.TargetCaptureH, onFrame, _log, status, token);
         }
     }
+
+    // The screen (SecScreenCapture, secvideo_api_capture_screen) as a CaptureSources source.
+    // Experimental: mapped and tested on one AU9000 only (#55), so CaptureSources starts it only on
+    // a TV without the hardware capture and the video plane (auto), or when forced ("screen"). A
+    // CrashGuard covers loading and the first SafeCalls calls: if the service dies there twice in a
+    // row, or the library writes outside its buffers, the source stays off until the next app
+    // version. A load failure is final for this process, as for the video plane.
+    sealed class ScreenSource : ICaptureSource
+    {
+        public const int SafeCalls = 250;   // ~30 s of frames; a heap the library broke fails by then
+
+        private static readonly VideoPlaneCapture.Timing ScreenTiming = new VideoPlaneCapture.Timing { FrameMs = 120 };
+
+        private readonly CrashGuard _guard;
+        private readonly Action<string, string> _log;
+        private SecScreenCapture _screen;   // the capture thread only
+        private CaptureFailure _failure;
+        private string _error;
+        private bool _safe;
+
+        public ScreenSource(CrashGuard guard, Action<string, string> log)
+        {
+            _guard = guard;
+            _log = log;
+        }
+
+        public string Name => CaptureSources.Screen;
+        public int StaleMs => 1000;      // a frame every 120 ms
+        public bool AdaptiveStale => false;
+
+        public bool Run(Action<EdgeFrame> onFrame, CaptureStatus status, CancellationToken token)
+        {
+            status.Starting();
+            if (_screen == null && _error == null) Load();
+            if (_screen == null)
+            {
+                status.Failed(_failure, _error);
+                return false;
+            }
+
+            bool clean = VideoPlaneCapture.Run(_screen, Config.TargetCaptureW, Config.TargetCaptureH,
+                frame => { MarkSafe(); onFrame(frame); }, _log, status, token, ScreenTiming);
+            MarkSafe();
+            if (!clean && status.Failure == CaptureFailure.Library)
+            {
+                // It wrote outside its buffers: never again, in this process or the next.
+                _guard.Violation();
+                _failure = CaptureFailure.Library;
+                _error = _screen.UnusableReason(SecScreenCapture.OutsideBuffers);
+                _screen = null;
+            }
+            return clean;
+        }
+
+        private void Load()
+        {
+            string blocked = _guard.Blocked();
+            if (blocked != null)
+            {
+                _failure = CaptureFailure.Library;
+                _error = $"screen capture is off until the next app version: {blocked}";
+                _log("ScreenLoad", _error);
+                return;
+            }
+            _guard.Arm();
+            _screen = SecScreenCapture.Load(_log, out _failure, out _error);
+            if (_screen == null) _guard.Clear();   // no library: nothing ran
+        }
+
+        private void MarkSafe()
+        {
+            if (_safe || _screen == null || _screen.Calls < SafeCalls) return;
+            _guard.Clear();
+            _safe = true;
+        }
+    }
 }

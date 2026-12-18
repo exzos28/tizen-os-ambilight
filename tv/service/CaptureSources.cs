@@ -16,10 +16,10 @@ namespace Service
     //   Parallel    both from the start (to measure running both on a TV that has both);
     //   Ppi         the hardware capture only, as before the video plane existed;
     //   VideoPlane  the video plane only, to try it on a TV that has the hardware capture.
-    enum CaptureBackend { Auto, Parallel, Ppi, VideoPlane }
+    enum CaptureBackend { Auto, Parallel, Ppi, VideoPlane, Screen }
 
-    // One way to capture the screen edges (strategy): the hardware capture, the video plane, a
-    // fake in the tests. Run has CaptureLoop.RunCapture's contract: runs until the token is
+    // One way to capture the screen edges (strategy): the hardware capture, the video plane, the
+    // screen capture, a fake in the tests. Run has CaptureLoop.RunCapture's contract: runs until the token is
     // cancelled (true) or capture fails (false, with the failure in status); every frame goes to
     // onFrame and to status, status.Frame first.
     interface ICaptureSource
@@ -43,13 +43,14 @@ namespace Service
     // "sources" with every source's state. Primary: the chosen one; with none chosen the
     // best-ranked running one (the video plane showing "no picture" while the launcher is on
     // screen), then the best-ranked started one the TV has (failing and retrying); when the TV
-    // has none, the worst-ranked started one, the last one tried (on a TV without the hardware
-    // capture, the video plane's error says what it needs).
+    // has none, the best-ranked started one after the hardware capture (on a TV without it, the
+    // video plane's error says what it needs, a Partner certificate; the screen capture's, if it
+    // was tried too, is in "sources").
     //
     // Tizen-independent (the sources are passed in), so it is unit-tested in CI.
     sealed class CaptureSources : IDisposable
     {
-        public const string Ppi = "ppi", VideoPlane = "videoPlane";
+        public const string Ppi = "ppi", VideoPlane = "videoPlane", Screen = "screen";
 
         private readonly ICaptureSource[] _sources;
         private readonly CaptureStatus[] _status;
@@ -122,17 +123,23 @@ namespace Service
         // be chosen before the video plane steps back.
         public const int VideoPlaneJoinAfterMs = 10_000;
         public const int LeaveAfterMs = 30_000;
+        // A joinAfterMs for a source that starts only when every better source is gone from this TV
+        // (failed for good), never because they have no picture.
+        public const int WhenBetterGone = int.MaxValue;
 
-        // The sources of a mode, best first: the hardware capture before the video plane (it sees
-        // protected video, menus and the launcher too, after the TV's own picture processing).
-        public static List<(ICaptureSource, int)> ForMode(CaptureBackend mode, ICaptureSource ppi, ICaptureSource videoPlane)
+        // The sources of a mode, best first: the hardware capture (it sees protected video, menus and
+        // the launcher too, after the TV's own picture processing), the video plane, the screen
+        // capture (tested on one model only). Parallel runs the first two side by side, for
+        // measuring; the screen capture never runs where a better capture exists.
+        public static List<(ICaptureSource, int)> ForMode(CaptureBackend mode, ICaptureSource ppi, ICaptureSource videoPlane, ICaptureSource screen)
         {
             switch (mode)
             {
                 case CaptureBackend.Ppi: return new List<(ICaptureSource, int)> { (ppi, 0) };
                 case CaptureBackend.VideoPlane: return new List<(ICaptureSource, int)> { (videoPlane, 0) };
+                case CaptureBackend.Screen: return new List<(ICaptureSource, int)> { (screen, 0) };
                 case CaptureBackend.Parallel: return new List<(ICaptureSource, int)> { (ppi, 0), (videoPlane, 0) };
-                default: return new List<(ICaptureSource, int)> { (ppi, 0), (videoPlane, VideoPlaneJoinAfterMs) };
+                default: return new List<(ICaptureSource, int)> { (ppi, 0), (videoPlane, VideoPlaneJoinAfterMs), (screen, WhenBetterGone) };
             }
         }
 
@@ -239,11 +246,12 @@ namespace Service
                     }
 
                     // Not started yet, or stepped back: join at once if no better source exists on
-                    // this TV, else once they have had no picture for JoinAfterMs.
+                    // this TV, else once they have had no picture for JoinAfterMs (never with
+                    // WhenBetterGone).
                     bool betterGone = true;
                     for (int j = 0; j < i && betterGone; j++) betterGone = _loops[j].Started && _status[j].IsFinal;
                     long since = Math.Max(_startedAt + _startDelayMs, _arbiter.LastBetterPictureAt(i));
-                    if (!betterGone && now - since < _joinAfterMs[i]) continue;
+                    if (!betterGone && (_joinAfterMs[i] == WhenBetterGone || now - since < _joinAfterMs[i])) continue;
                     _log("CaptureJoin", betterGone
                         ? $"source={_sources[i].Name} no better capture on this TV"
                         : $"source={_sources[i].Name} no picture from the better captures for {now - since} ms");
@@ -270,7 +278,7 @@ namespace Service
                 if (started[i] && _status[i].IsRunning) primary = i;
             for (int i = 0; i < _status.Length && primary == FrameArbiter.None; i++)
                 if (started[i] && !standby[i] && !_status[i].IsFinal) primary = i;
-            for (int i = _status.Length - 1; i >= 0 && primary == FrameArbiter.None; i--)
+            for (int i = 1; i < _status.Length && primary == FrameArbiter.None; i++)
                 if (started[i]) primary = i;
             if (primary == FrameArbiter.None) primary = 0;
 
@@ -312,8 +320,9 @@ namespace Service
                     case "parallel": return CaptureBackend.Parallel;
                     case Ppi: return CaptureBackend.Ppi;
                     case VideoPlane: return CaptureBackend.VideoPlane;
+                    case Screen: return CaptureBackend.Screen;
                 }
-                warnings.Add($@"captureBackend must be ""auto"", ""parallel"", ""{Ppi}"" or ""{VideoPlane}"" — using auto");
+                warnings.Add($@"captureBackend must be ""auto"", ""parallel"", ""{Ppi}"", ""{VideoPlane}"" or ""{Screen}"" — using auto");
                 return CaptureBackend.Auto;
             }
             catch (JsonException)

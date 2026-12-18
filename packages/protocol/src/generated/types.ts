@@ -878,9 +878,9 @@ export interface ServiceStatus {
   version: string | null
   /**
    * Screen capture state: that of the primary capture (the one whose frames reach the outputs;
-   * with none, the best-ranked running one, then the best-ranked retrying one, else the last one
-   * tried), see `backend` and `sources`. The frame fields (`frameMs` … `rgb`) are present once it
-   * captured a frame since the last (re)start.
+   * with none, the best-ranked running one, then the best-ranked retrying one, else the
+   * best-ranked one tried after the hardware capture), see `backend` and `sources`. The frame
+   * fields (`frameMs` … `rgb`) are present once it captured a frame since the last (re)start.
    */
   capture: CaptureStatus
   /**
@@ -1022,13 +1022,15 @@ export const CaptureFailureValues = ['library', 'symbols', 'hardware'] as const
 
 /**
  * A capture. `ppi`: the hardware measurement (`libvideoenhance`). `videoPlane`: the software
- * capture of the video plane (`libvideo-capture`). Since 1.5.0 they run side by side and the
- * service picks whose frames reach the outputs (`capture.sources`).
+ * capture of the video plane (`libvideo-capture`). `screen`: the older software capture of the
+ * screen (`libsec-video-capture`, tested on an AU9000), only on a TV with neither of the others.
+ * Since 1.5.0 they run side by side and the service picks whose frames reach the outputs
+ * (`capture.sources`).
  */
-export type CaptureBackend = 'ppi' | 'videoPlane'
+export type CaptureBackend = 'ppi' | 'videoPlane' | 'screen'
 
 /** Every CaptureBackend, in schema order. */
-export const CaptureBackendValues = ['ppi', 'videoPlane'] as const
+export const CaptureBackendValues = ['ppi', 'videoPlane', 'screen'] as const
 
 /** What the hardware reported (`ppi_ve_get_rgb_measure_condition`) and the delay in use. */
 export interface HwCondition {
@@ -1076,9 +1078,9 @@ export interface HwCondition {
 
 /**
  * Screen capture state: that of the primary capture (the one whose frames reach the outputs; with
- * none, the best-ranked running one, then the best-ranked retrying one, else the last one tried),
- * see `backend` and `sources`. The frame fields (`frameMs` … `rgb`) are present once it captured a
- * frame since the last (re)start.
+ * none, the best-ranked running one, then the best-ranked retrying one, else the best-ranked one
+ * tried after the hardware capture), see `backend` and `sources`. The frame fields (`frameMs` …
+ * `rgb`) are present once it captured a frame since the last (re)start.
  */
 export interface CaptureStatus {
   /**
@@ -1170,8 +1172,10 @@ export interface CaptureStatus {
 export interface CaptureSourceStatus {
   /**
    * A capture. `ppi`: the hardware measurement (`libvideoenhance`). `videoPlane`: the software
-   * capture of the video plane (`libvideo-capture`). Since 1.5.0 they run side by side and the
-   * service picks whose frames reach the outputs (`capture.sources`).
+   * capture of the video plane (`libvideo-capture`). `screen`: the older software capture of the
+   * screen (`libsec-video-capture`, tested on an AU9000), only on a TV with neither of the others.
+   * Since 1.5.0 they run side by side and the service picks whose frames reach the outputs
+   * (`capture.sources`).
    */
   name: CaptureBackend
   /**

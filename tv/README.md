@@ -78,12 +78,14 @@ service/
   Service_App.cs      App lifecycle, outputs, HTTP event log
   Capture.cs          HW PPI capture loop via libvideoenhance.so → EdgeFrame
   CaptureLoop.cs      Runs one capture on its own thread: retries, pause / resume, re-init
-  CaptureSources.cs   Runs the captures side by side (hardware, video plane), status of each
+  CaptureSources.cs   Runs the captures side by side (hardware, video plane, screen), status of each
   FrameArbiter.cs     Picks whose frames reach the outputs: ranking, stale captures, blanking
-  NativeCaptureSources.cs  The hardware capture and the video plane as CaptureSources sources
+  NativeCaptureSources.cs  The hardware capture, the video plane and the screen as CaptureSources sources
   ProcessStats.cs     RSS and CPU from /proc for the Resources log line
   SecVideoPlane.cs    Video-plane capture via libvideo-capture (loads the libtzcapturec stub)
-  VideoPlaneCapture.cs  Video-plane capture loop: frames, "no picture", failures → EdgeFrame
+  SecScreenCapture.cs Screen capture via libsec-video-capture (#55): guarded buffers, ARM32 only
+  CrashGuard.cs       Keeps a capture that took the service down off until the next version
+  VideoPlaneCapture.cs  Software capture loop (video plane, screen): frames, "no picture", failures → EdgeFrame
   Nv12EdgeSampler.cs  NV12 frame → the same edge samples as the hardware capture
   native/             libtzcapturec stub: C source, build.sh, check.sh (output in res/)
   Discovery.cs        Background UDP discovery of ESP32s / tools/server.py
