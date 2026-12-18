@@ -1,7 +1,7 @@
 <!--
   Tests for the parts of tv/service that don't depend on Tizen: edge-image synthesis,
   HyperHDR FlatBuffers encoding, output config parsing and saving, status JSON, launcher
-  commands, capture pause / resume / retries, and (with -e2e) a live session against a real
+  commands, capture pause / resume / retries, video-plane sampling and capture choice, and (with -e2e) a live session against a real
   HyperHDR server. Also writes the service's real status / command JSON to out/contract for
   CI to validate against protocol/schemas. Run by CI; see .github/workflows/build.yml.
 -->
@@ -31,6 +31,10 @@
     <Compile Include="../../../tv/service/ServiceStatus.cs" />
     <Compile Include="../../../tv/service/ServiceCommands.cs" />
     <Compile Include="../../../tv/service/CaptureLoop.cs" />
+    <Compile Include="../../../tv/service/CaptureRouter.cs" />
+    <Compile Include="../../../tv/service/Nv12EdgeSampler.cs" />
+    <Compile Include="../../../tv/service/VideoPlaneCapture.cs" />
+    <Compile Include="VideoPlaneTests.cs" />
   </ItemGroup>
 
   <ItemGroup>

@@ -78,6 +78,11 @@
       "enum": ["library", "symbols", "hardware"],
       "description": "Why capture failed. `library` / `symbols`: the TV does not expose the capture API. `hardware`: the API is there but reported an unusable state."
     },
+    "CaptureBackend": {
+      "title": "CaptureBackend",
+      "enum": ["ppi", "videoPlane"],
+      "description": "Which capture runs. `ppi`: the hardware measurement (`libvideoenhance`). `videoPlane`: the software capture of the video plane (`libvideo-capture`), used on TVs without the hardware one."
+    },
     "HwCondition": {
       "title": "HwCondition",
       "description": "What the hardware reported (`ppi_ve_get_rgb_measure_condition`) and the delay in use.",
@@ -110,6 +115,7 @@
         },
         "error": { "type": ["string", "null"], "description": "Error message of the last failure." },
         "failedAttempts": { "type": "integer", "minimum": 0, "description": "Failed starts since the service started." },
+        "backend": { "$ref": "#/$defs/CaptureBackend", "description": "The capture tried last. Missing before the first start and from services older than 1.5.0." },
         "retryInMs": { "type": "integer", "minimum": 0, "x-unit": "ms", "description": "Time until the next start attempt; only while `failed`." },
         "hw": { "$ref": "#/$defs/HwCondition" },
         "frames": { "type": "integer", "minimum": 0, "description": "Frames captured since capture (re)started." },

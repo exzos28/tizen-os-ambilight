@@ -1,0 +1,48 @@
+{
+  "version": "1.5.0",
+  "capture": {
+    "state": "running",
+    "failure": null,
+    "error": null,
+    "failedAttempts": 1,
+    "backend": "videoPlane",
+    "frames": 4217,
+    "frameMs": 31,
+    "lastFrameAgoMs": 38,
+    "reads": 1,
+    "badReads": 0,
+    "lastBadRet": 0,
+    "h": 4,
+    "v": 3,
+    "rgb": "1A2B4C2030502A3A5E3040603C4A7046527A505A845A62904E5686424A7A36406E2C3664222C5A182250"
+  },
+  "captureSettings": {
+    "delayMs": 20,
+    "source": "default",
+    "defaultDelayMs": 20,
+    "model": "UA55AU7600KXXL"
+  },
+  "esp32": {
+    "enabled": true,
+    "hosts": ["192.168.1.245"],
+    "framesSent": 4217,
+    "sendErrors": 0,
+    "lastError": null
+  },
+  "hyperhdr": {
+    "enabled": false
+  },
+  "outputs": {
+    "source": "package",
+    "esp32": {
+      "enabled": true
+    },
+    "hyperhdr": {
+      "enabled": false,
+      "host": "",
+      "port": 19400,
+      "priority": 150
+    }
+  },
+  "configWarnings": []
+}

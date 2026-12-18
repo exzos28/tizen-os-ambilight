@@ -15,7 +15,7 @@ using Google.FlatBuffers;
 
 namespace Service
 {
-    static class Program
+    static partial class Program
     {
         private static int _failures;
 
@@ -35,6 +35,7 @@ namespace Service
             CommandTests();
             CaptureSettingsTests();
             CaptureLoopTests();
+            VideoPlaneTests();
             WriteSamples("out");
             WriteContractSamples(Path.Combine("out", "contract"));
 

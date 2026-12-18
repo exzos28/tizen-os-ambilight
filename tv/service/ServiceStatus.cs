@@ -17,6 +17,7 @@ namespace Service
         private readonly object _lock = new object();
 
         private string _state = "waiting";   // waiting | starting | running | failed
+        private string _backend;             // CaptureRouter.Ppi | VideoPlane, null before the first run
         private bool _paused;                // reported as state "paused", whatever _state is
         private CaptureFailure _failure;
         private string _error;
@@ -47,6 +48,18 @@ namespace Service
             }
         }
 
+        // The capture CaptureRouter runs (kept across runs: Starting doesn't reset it).
+        public void Backend(string backend)
+        {
+            lock (_lock) _backend = backend;
+        }
+
+        // The failure of the last run (None if it didn't fail).
+        public CaptureFailure Failure
+        {
+            get { lock (_lock) return _failure; }
+        }
+
         public void Hardware(int ret, int blocks, int blockW, int blockH, int fullW, int fullH, int hwDelayMs, int delayMs)
         {
             lock (_lock)
@@ -71,6 +84,20 @@ namespace Service
                 _failure = kind;
                 _error = reason;
                 _failedAttempts++;
+            }
+        }
+
+        // The last failure was expected and handled (CaptureRouter falling back to the video
+        // plane on a TV without hardware capture): not counted as a failed start.
+        public void ForgetFailure()
+        {
+            lock (_lock)
+            {
+                if (_failure == CaptureFailure.None && _state != "failed") return;
+                _failure = CaptureFailure.None;
+                _error = null;
+                _state = "starting";
+                if (_failedAttempts > 0) _failedAttempts--;
             }
         }
 
@@ -114,6 +141,7 @@ namespace Service
                 w.WriteString("failure", _failure == CaptureFailure.None ? null : _failure.ToString().ToLowerInvariant());
                 w.WriteString("error", _error);
                 w.WriteNumber("failedAttempts", _failedAttempts);
+                if (_backend != null) w.WriteString("backend", _backend);
                 if (state == "failed" && _retryAtTicks > 0) w.WriteNumber("retryInMs", Math.Max(0, _retryAtTicks - now));
 
                 if (_hasHw)
