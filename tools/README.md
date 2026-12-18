@@ -16,6 +16,9 @@ python3 tools/server.py
 
 Start it, then wait up to 30 s — the service re-probes in the background (or press *Search now* in the TV launcher while it shows no controller). The PC must be in the same subnet as the TV, and the firewall must allow incoming UDP 9001/9003 and TCP 9000.
 
+- On a PC with several network adapters (VPN, virtual machines) the TV may get the wrong address: it finds the server but no frames arrive. Pass the LAN one with `--local-ip 192.168.1.10`.
+- The launcher lists the PC as a controller that is "Not answering": it doesn't answer the ESP32's settings API (`/status`). Frames still arrive.
+
 The `HwCondition` and `CaptureError` events are the quickest way to check whether a new TV model supports hardware capture (see [CONTRIBUTING.md](../docs/CONTRIBUTING.md)).
 
 > `--relay-host <esp32-ip>` subscribes to a frame relay on the ESP32 (UDP 9002). The current firmware does not implement the relay, so this option has no effect yet.
