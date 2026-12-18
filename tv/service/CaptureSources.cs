@@ -58,6 +58,7 @@ namespace Service
         private readonly int[] _joinAfterMs;    // start once better sources had no picture this long; 0: at once, always on
         private readonly bool[] _standby;       // started, then stepped back (its loop paused) while a better one works
         private readonly long[] _betterSince;   // a better source chosen continuously since; -1: not now
+        private readonly Func<bool>[] _pinned;  // Pin: while true, the source runs whatever the better ones do
         private readonly int _leaveAfterMs;
         private readonly FrameArbiter _arbiter;
         private readonly Action<string, string> _log;
@@ -82,6 +83,7 @@ namespace Service
             _joinAfterMs = new int[n];
             _standby = new bool[n];
             _betterSince = new long[n];
+            _pinned = new Func<bool>[n];
             _leaveAfterMs = leaveAfterMs;
             var spec = new List<(string, int, bool)>();
             for (int i = 0; i < n; i++)
@@ -141,6 +143,19 @@ namespace Service
                 case CaptureBackend.Parallel: return new List<(ICaptureSource, int)> { (ppi, 0), (videoPlane, 0) };
                 default: return new List<(ICaptureSource, int)> { (ppi, 0), (videoPlane, VideoPlaneJoinAfterMs), (screen, WhenBetterGone) };
             }
+        }
+
+        // Keeps a source running while want() is true, whatever the better ones do: the video plane
+        // for HyperHDR's full frame (#74). Checked on every tick (want must be cheap and lock-free):
+        // the source starts at once and isn't stepped back; once want() is false the usual rules
+        // apply again (it steps back after leaveAfterMs of a better one). False if there is no
+        // such source in this mode.
+        public bool Pin(string name, Func<bool> want)
+        {
+            lock (_lock)
+                for (int i = 0; i < _sources.Length; i++)
+                    if (_sources[i].Name == name) { _pinned[i] = want; return true; }
+            return false;
         }
 
         public bool IsPaused
@@ -233,6 +248,17 @@ namespace Service
                 for (int i = 1; i < _loops.Length; i++)
                 {
                     if (_joinAfterMs[i] <= 0) continue;   // always on (Parallel)
+
+                    if (_pinned[i] != null && _pinned[i]())
+                    {
+                        _betterSince[i] = -1;
+                        if (_status[i].IsFinal || (_loops[i].Started && !_standby[i])) continue;
+                        if (now < _startedAt + _startDelayMs) continue;   // not before the captures' start delay (boot)
+                        _log("CaptureJoin", $"source={_sources[i].Name} pinned");
+                        if (_standby[i]) { _standby[i] = false; _loops[i].Restart(); }
+                        else StartLoop(i);
+                        continue;
+                    }
 
                     if (_loops[i].Started && !_standby[i])
                     {

@@ -59,7 +59,15 @@ describe('requests', () => {
     assert.deepEqual(buildSetOutputsRequest(outputs, { id: '7' }), asItems(fixture('service/command-request.set-outputs')))
   })
 
-  it('sends only the ServiceOutputs keys, priority only when given', () => {
+  it('sends every key outputs.schema.json has', () => {
+    const items = buildSetOutputsRequest(fixture<ServiceOutputs>('service/outputs'))
+    const sent = JSON.parse(items[2]!.value as string)
+    const defs = schemaFile('outputs').$defs
+    assert.deepEqual(Object.keys(sent.esp32).sort(), Object.keys(defs.Esp32OutputSettings.properties).sort())
+    assert.deepEqual(Object.keys(sent.hyperhdr).sort(), Object.keys(defs.HyperHdrOutputSettings.properties).sort())
+  })
+
+  it('sends only the ServiceOutputs keys, priority and fullFrame only when given', () => {
     const items = buildSetOutputsRequest({
       esp32: { enabled: false, hosts: ['10.0.0.2'] } as ServiceOutputs['esp32'],
       hyperhdr: { enabled: true, host: 'hyperhdr.local', port: 19401, endpoint: 'x' } as ServiceOutputs['hyperhdr'],
@@ -77,6 +85,7 @@ describe('requests', () => {
       { ...good, hyperhdr: { ...good.hyperhdr, host: undefined } },
       { ...good, hyperhdr: { ...good.hyperhdr, port: '19400' } },
       { ...good, hyperhdr: { ...good.hyperhdr, priority: null } },
+      { ...good, hyperhdr: { ...good.hyperhdr, fullFrame: 'yes' } },
     ]
     for (const outputs of bad) assert.throws(() => buildSetOutputsRequest(outputs as ServiceOutputs), TypeError)
   })

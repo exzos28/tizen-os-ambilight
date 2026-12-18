@@ -31,7 +31,8 @@
         "enabled": { "type": "boolean", "description": "Stream to HyperHDR." },
         "host": { "$ref": "#/$defs/hyperhdrHost" },
         "port": { "$ref": "#/$defs/hyperhdrPort" },
-        "priority": { "$ref": "#/$defs/hyperhdrPriority" }
+        "priority": { "$ref": "#/$defs/hyperhdrPriority" },
+        "fullFrame": { "$ref": "#/$defs/hyperhdrFullFrame" }
       }
     },
     "hyperhdrHost": {
@@ -44,6 +45,11 @@
       "maximum": 65535,
       "default": 19400,
       "description": "HyperHDR's Flatbuffers server port."
+    },
+    "hyperhdrFullFrame": {
+      "type": "boolean",
+      "default": false,
+      "description": "Send HyperHDR the video's whole frame, downsampled to 160×90, instead of the image made from the 14 edge samples, whenever the TV's video capture has a picture (experimental, since 1.6.0). The video capture then runs all the time HyperHDR is connected (more CPU); menus, this app and protected video fall back to the edges. ESP32 controllers always get the edges."
     },
     "hyperhdrPriority": {
       "type": "integer",

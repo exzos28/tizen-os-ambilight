@@ -204,3 +204,25 @@
 .out-conn-title.tone-bad { color: var(--ui-bad-text); }
 .out-conn-title.tone-off { color: var(--ui-muted); }
 .out-conn .out-card-sub { font-size: 17px; white-space: normal; }
+
+/* ---- full picture (HyperHDR's full frame, #74): a row like the connection's, focus on the row */
+.out-full {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 18px 24px;
+  border-radius: 16px;
+  background: #10151d;
+  border: 1px solid var(--ui-border);
+}
+.out-full.focused { outline: var(--ui-focus-width) solid var(--ui-focus-color); outline-offset: 4px; }
+.out-full-title { font-size: 22px; font-weight: 600; display: flex; align-items: center; gap: 10px; }
+.out-tag {
+  padding: 2px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--ui-border);
+  color: var(--ui-muted);
+  font-size: 15px;
+  font-weight: 500;
+}
+.out-full .out-card-sub { font-size: 17px; white-space: normal; }

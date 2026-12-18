@@ -49,11 +49,16 @@ export function settingsOf(d: HyperHdrDraft, enabled: boolean): HyperHdrOutputSe
   return { enabled, host: hostOf(d.host), port: +port, priority: +priority };
 }
 
-/** The outputs in effect with one part replaced, as set-outputs takes them. */
+/**
+ * The outputs in effect with one part replaced, as set-outputs takes them. A hyperhdr change that
+ * doesn't say fullFrame keeps the one in effect (settingsOf doesn't know it; a service older than
+ * 1.6.0 has none, and undefined isn't sent).
+ */
 export const outputsWith = (o: OutputsStatus, change: Partial<ServiceOutputs>): ServiceOutputs => ({
-  esp32: { enabled: o.esp32.enabled },
-  hyperhdr: { ...o.hyperhdr },
-  ...change,
+  esp32: change.esp32 ?? { enabled: o.esp32.enabled },
+  hyperhdr: change.hyperhdr
+    ? { ...change.hyperhdr, fullFrame: change.hyperhdr.fullFrame ?? o.hyperhdr.fullFrame }
+    : { ...o.hyperhdr },
 });
 
 // ---------------------------------------------------------------- input

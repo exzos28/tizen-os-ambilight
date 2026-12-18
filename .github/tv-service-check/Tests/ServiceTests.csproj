@@ -37,9 +37,12 @@
     <Compile Include="../../../tv/service/Nv12EdgeSampler.cs" />
     <Compile Include="../../../tv/service/VideoPlaneCapture.cs" />
     <Compile Include="../../../tv/service/CrashGuard.cs" />
+    <Compile Include="../../../tv/service/PictureFrame.cs" />
+    <Compile Include="../../../tv/service/HyperHdrFeed.cs" />
     <Compile Include="VideoPlaneTests.cs" />
     <Compile Include="ParallelCaptureTests.cs" />
     <Compile Include="ScreenCaptureTests.cs" />
+    <Compile Include="FullFrameTests.cs" />
   </ItemGroup>
 
   <ItemGroup>

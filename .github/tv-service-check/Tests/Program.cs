@@ -37,6 +37,7 @@ namespace Service
             CaptureLoopTests();
             VideoPlaneTests();
             ParallelCaptureTests();
+            FullFrameTests();
             WriteSamples("out");
             WriteContractSamples(Path.Combine("out", "contract"));
 
@@ -148,6 +149,47 @@ namespace Service
             Check(Same(Px(o, 16, 8, 0), new byte[] { 10, 0, 0 }) && Same(Px(o, 16, 15, 8), new byte[] { 0, 20, 0 })
                   && Same(Px(o, 16, 8, 15), new byte[] { 0, 0, 30 }) && Same(Px(o, 16, 0, 8), new byte[] { 40, 0, 0 }),
                   "one sample per edge fills each edge with that sample");
+
+            // The same bytes as interpolating every pixel on its own (the first version), at any size.
+            var random = new Random(7);
+            var frames = new List<EdgeFrame> { f, one, new EdgeFrame(4, 3, red) };
+            foreach (var (fh, fv) in new[] { (4, 3), (8, 5), (2, 1) })
+            {
+                var bytes = new byte[2 * (fh + fv) * 3];
+                random.NextBytes(bytes);
+                frames.Add(new EdgeFrame(fh, fv, bytes));
+            }
+            bool same = true;
+            foreach (var frame in frames)
+                foreach (var (rw, rh) in new[] { (64, 36), (160, 90), (8, 8), (9, 17), (33, 8), (256, 144) })
+                    same &= EdgeImage.Render(frame, rw, rh).AsSpan().SequenceEqual(ReferenceEdgeImage(frame, rw, rh));
+            Check(same, "the edge image is the same as rendering every pixel on its own, for 6 frames at 6 sizes");
+        }
+
+        // EdgeImage.Render as it was before it interpolated each edge once: every pixel on its own.
+        private static byte[] ReferenceEdgeImage(EdgeFrame frame, int width, int height)
+        {
+            var img = new byte[width * height * 3];
+            for (int y = 0; y < height; y++)
+                for (int x = 0; x < width; x++)
+                {
+                    double dTop = y + 0.5, dBottom = height - y - 0.5, dLeft = x + 0.5, dRight = width - x - 0.5;
+                    double min = Math.Min(Math.Min(dTop, dBottom), Math.Min(dLeft, dRight));
+                    int baseOffset, count;
+                    double s;
+                    if (min == dTop) { baseOffset = frame.TopOffset; count = frame.H; s = (double)x / (width - 1); }
+                    else if (min == dRight) { baseOffset = frame.RightOffset; count = frame.V; s = (double)y / (height - 1); }
+                    else if (min == dBottom) { baseOffset = frame.BottomOffset; count = frame.H; s = (double)(width - 1 - x) / (width - 1); }
+                    else { baseOffset = frame.LeftOffset; count = frame.V; s = (double)(height - 1 - y) / (height - 1); }
+                    int o = (y * width + x) * 3;
+                    if (count == 1) { for (int c = 0; c < 3; c++) img[o + c] = frame.Rgb[baseOffset + c]; continue; }
+                    double t = s * (count - 1);
+                    int lo = Math.Min((int)t, count - 1), hi = Math.Min(lo + 1, count - 1);
+                    double fr = t - lo;
+                    for (int c = 0; c < 3; c++)
+                        img[o + c] = (byte)Math.Round(frame.Rgb[baseOffset + lo * 3 + c] + (frame.Rgb[baseOffset + hi * 3 + c] - frame.Rgb[baseOffset + lo * 3 + c]) * fr);
+                }
+            return img;
         }
 
         // ---------------------------------------------------------------- Protocol
@@ -336,7 +378,7 @@ namespace Service
             Check(!File.Exists(saved + ".tmp"), "saving leaves no temp file behind");
             var savedKeys = new List<string>();
             foreach (var p in JsonDocument.Parse(File.ReadAllText(saved)).RootElement.GetProperty("hyperhdr").EnumerateObject()) savedKeys.Add(p.Name);
-            Check(string.Join(",", savedKeys) == "enabled,host,port,priority", "the saved file holds only the set-outputs keys (no image size)");
+            Check(string.Join(",", savedKeys) == "enabled,host,port,priority", "the saved file holds only the set-outputs keys (no image size; fullFrame only when on, so 1.5.x can still read it)");
             cfg = OutputConfig.LoadEffective(package, saved);
             Check(cfg.Source == OutputSource.Saved && cfg.Esp32Enabled && cfg.HyperHdr.Enabled && cfg.HyperHdr.Host == "192.168.1.50"
                   && cfg.HyperHdr.Port == 19400 && cfg.HyperHdr.Priority == 100 && cfg.Warnings.Count == 0,
@@ -898,7 +940,13 @@ namespace Service
             saved.Save(savedPath);
             var loaded = OutputConfig.LoadEffective(packagePath, savedPath);
             using (var hh = new HyperHdrOutput(loaded.HyperHdr, quiet))
+            {
                 Write("status.outputs-saved.json", ServiceText("1.2.0", new CaptureStatus(), esp32.WriteStatus, hh.WriteStatus, loaded));
+                // HyperHDR getting the video's full frame (#74).
+                var feed = new HyperHdrFeed(_ => { }, () => true, () => false, quiet) { FullFrame = true };
+                for (long t = 0; t <= 600; t += 100) feed.OnPicture(Pic(100), CaptureSources.VideoPlane, 1000, t);
+                Write("status.full-frame.json", ServiceText("1.6.0", new CaptureStatus(), esp32.WriteStatus, w => hh.WriteStatus(w, x => feed.WriteJson(x, 650)), loaded));
+            }
             File.WriteAllText(savedPath, "{ \"esp32\": ");
             Write("status.outputs-package-fallback.json", ServiceText("1.2.0", new CaptureStatus(), esp32.WriteStatus, null, OutputConfig.LoadEffective(packagePath, savedPath)));
             Directory.Delete(tmp, true);
@@ -947,6 +995,28 @@ namespace Service
             Check(output.IsConnected, "still connected after 6 s of streaming");
             Check(output.RepliesReceived >= 30, $"HyperHDR replied to the register + images (replies={output.RepliesReceived})");
             lock (log) Check(!log.Exists(l => l.StartsWith("HyperHdrReplyError")), "no error replies from HyperHDR");
+
+            // The full frame (#74): 160×90 pictures and 64×36 edges in turn on one connection.
+            // HyperHDR must take the image size changing between messages.
+            long before = output.RepliesReceived;
+            for (int i = 0; i < 40; i++)
+            {
+                if (i % 10 < 5)
+                {
+                    var pixels = new byte[160 * 90 * 3];
+                    for (int k = 0; k < pixels.Length; k += 3) { pixels[k] = (byte)(i * 6); pixels[k + 1] = (byte)(k / 3 % 160); pixels[k + 2] = 40; }
+                    output.Offer(HyperHdrImage.Of(new PictureFrame(160, 90, pixels)));
+                }
+                else
+                {
+                    var rgb = new byte[2 * (4 + 3) * 3];
+                    for (int k = 0; k < rgb.Length; k += 3) { rgb[k] = 40; rgb[k + 1] = (byte)(i * 6); rgb[k + 2] = 200; }
+                    output.Offer(new EdgeFrame(4, 3, rgb));
+                }
+                Thread.Sleep(100);
+            }
+            Check(output.IsConnected && output.RepliesReceived >= before + 30, $"pictures and edges of different sizes on one connection get replies (replies {output.RepliesReceived - before} of 40)");
+            lock (log) Check(!log.Exists(l => l.StartsWith("HyperHdrReplyError")), "no error replies when the image size changes");
 
             // Ask HyperHDR whether our source is registered, while still connected.
             string info = "";

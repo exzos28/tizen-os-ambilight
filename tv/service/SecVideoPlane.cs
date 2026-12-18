@@ -22,9 +22,11 @@ namespace Service
     //      firmware loads it by itself.
     //   3. libvideo-capture and the function. Their failures are the Library / Symbols failures.
     //
-    // The library writes into buffers we own. They live for the rest of the process (the library
+    // The library writes into buffers we own, each with guard bands (GuardedBuffer): a write into
+    // one means the structure differs on this TV, and it is never called again (Violated, code
+    // VideoPlaneCapture.VideoOutsideBuffers). They live for the rest of the process (the library
     // may keep the pointers), and the libraries stay loaded.
-    sealed unsafe class SecVideoPlane : IVideoPlaneSource
+    sealed class SecVideoPlane : INativePlane
     {
         [DllImport("libdl.so.2")] static extern IntPtr dlopen(string filename, int flags);
         [DllImport("libdl.so.2")] static extern IntPtr dlerror();
@@ -58,37 +60,46 @@ namespace Service
         const int PlaneBytes = Nv12EdgeSampler.MaxW * Nv12EdgeSampler.MaxH;   // 518400, both planes, like Samsung
 
         private readonly CaptureVideoMain _call;
-        private readonly IntPtr _param, _y, _c;
+        private readonly GuardedBuffer _param = new GuardedBuffer(ParamBytes);
+        private readonly GuardedBuffer _y = new GuardedBuffer(PlaneBytes);
+        private readonly GuardedBuffer _c = new GuardedBuffer(PlaneBytes);
 
         private SecVideoPlane(CaptureVideoMain call)
         {
             _call = call;
-            _param = Marshal.AllocHGlobal(ParamBytes);
-            _y = Marshal.AllocHGlobal(PlaneBytes);
-            _c = Marshal.AllocHGlobal(PlaneBytes);
-            new Span<byte>((void*)_param, ParamBytes).Clear();
-            new Span<byte>((void*)_y, PlaneBytes).Clear();
-            new Span<byte>((void*)_c, PlaneBytes).Clear();
-            Marshal.WriteInt32(_param, OffYSize, PlaneBytes);
-            Marshal.WriteInt32(_param, OffCSize, PlaneBytes);
-            Marshal.WriteInt32(_param, OffYAddr, _y.ToInt32());
-            Marshal.WriteInt32(_param, OffCAddr, _c.ToInt32());
+            Marshal.WriteInt32(_param.Pointer, OffYSize, PlaneBytes);
+            Marshal.WriteInt32(_param.Pointer, OffCSize, PlaneBytes);
+            Marshal.WriteInt32(_param.Pointer, OffYAddr, _y.Pointer.ToInt32());
+            Marshal.WriteInt32(_param.Pointer, OffCAddr, _c.Pointer.ToInt32());
         }
+
+        // Capture calls that returned, for CrashGuard; whether it wrote into a guard band.
+        public long Calls { get; private set; }
+        public bool Violated { get; private set; }
 
         public string Label => "video capture";
         public PlaneCode Meaning(int rc) => VideoPlaneCapture.VideoMainMeaning(rc);
-        public string UnusableReason(int rc) => VideoPlaneCapture.VideoMainUnusable;
+        public string UnusableReason(int rc) => rc == VideoPlaneCapture.VideoOutsideBuffers
+            ? $"{Function} wrote outside its buffers: its structure differs on this TV, so it stays off"
+            : VideoPlaneCapture.VideoMainUnusable;
         public bool FullRange => false;
-        public ReadOnlySpan<byte> Y => new ReadOnlySpan<byte>((void*)_y, PlaneBytes);
-        public ReadOnlySpan<byte> C => new ReadOnlySpan<byte>((void*)_c, PlaneBytes);
+        public ReadOnlySpan<byte> Y => _y.Span;
+        public ReadOnlySpan<byte> C => _c.Span;
 
         public int Capture(out int retW, out int retH, out int retYPitch, out int retCPitch)
         {
-            int rc = _call(Nv12EdgeSampler.MaxW, Nv12EdgeSampler.MaxH, _param);
-            retW = Marshal.ReadInt32(_param, OffRetWidth);
-            retH = Marshal.ReadInt32(_param, OffRetHeight);
-            retYPitch = Marshal.ReadInt32(_param, OffYPitch);
-            retCPitch = Marshal.ReadInt32(_param, OffCPitch);
+            IntPtr p = _param.Pointer;
+            int rc = _call(Nv12EdgeSampler.MaxW, Nv12EdgeSampler.MaxH, p);
+            Calls++;
+            retW = Marshal.ReadInt32(p, OffRetWidth);
+            retH = Marshal.ReadInt32(p, OffRetHeight);
+            retYPitch = Marshal.ReadInt32(p, OffYPitch);
+            retCPitch = Marshal.ReadInt32(p, OffCPitch);
+            if (!_param.GuardsIntact || !_y.GuardsIntact || !_c.GuardsIntact)
+            {
+                Violated = true;
+                return VideoPlaneCapture.VideoOutsideBuffers;
+            }
             return rc;
         }
 

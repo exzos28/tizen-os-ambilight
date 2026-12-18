@@ -22,8 +22,9 @@ namespace Service
     //     bad saved file is ignored in favour of res/ambilight.json, with a warning.
     //
     // Same keys, ranges and defaults in both. The strict form takes no unknown keys and needs
-    // every section and key except hyperhdr.priority. It holds only what set-outputs sets
-    // (esp32.enabled, hyperhdr.enabled / host / port / priority); everything else, like the
+    // every section and key except hyperhdr.priority and hyperhdr.fullFrame (added in 1.6.0: saved
+    // files and launchers from before don't have it). It holds only what set-outputs sets
+    // (esp32.enabled, hyperhdr.enabled / host / port / priority / fullFrame); everything else, like the
     // HyperHDR image size, always comes from res/ambilight.json, so a newer package's values
     // apply even after set-outputs. Saved files from older versions also carry
     // hyperhdr.imageWidth / imageHeight: those keys are accepted and ignored.
@@ -122,7 +123,7 @@ namespace Service
         }
 
         // The "outputs" value of the set-outputs command (protocol/schemas/service/outputs.schema.json):
-        //   {"esp32": {"enabled": bool}, "hyperhdr": {"enabled": bool, "host": string, "port": int, "priority"?: int}}
+        //   {"esp32": {"enabled": bool}, "hyperhdr": {"enabled": bool, "host": string, "port": int, "priority"?: int, "fullFrame"?: bool}}
         // Returns null and the new settings (Source = Saved), or the errors, "; "-separated.
         // The HyperHDR image size isn't part of the command: it is kept from imageSizeOf (the
         // settings in effect), or the default without one.
@@ -155,8 +156,8 @@ namespace Service
 
                 if (Section(root, "hyperhdr", errors, out var hyper))
                 {
-                    if (savedFile) OnlyKeys(hyper, "hyperhdr.", errors, "enabled", "host", "port", "priority", "imageWidth", "imageHeight");
-                    else OnlyKeys(hyper, "hyperhdr.", errors, "enabled", "host", "port", "priority");
+                    if (savedFile) OnlyKeys(hyper, "hyperhdr.", errors, "enabled", "host", "port", "priority", "fullFrame", "imageWidth", "imageHeight");
+                    else OnlyKeys(hyper, "hyperhdr.", errors, "enabled", "host", "port", "priority", "fullFrame");
 
                     var s = new HyperHdrSettings();
                     bool enabled = StrictBool(hyper, "enabled", "hyperhdr", errors);
@@ -171,6 +172,7 @@ namespace Service
                     }
                     s.Port = StrictInt(hyper, "port", null, 1, 65535, errors);
                     s.Priority = StrictInt(hyper, "priority", s.Priority, HyperHdrProtocol.MinPriority, HyperHdrProtocol.MaxPriority, errors);
+                    s.FullFrame = OptionalBool(hyper, "fullFrame", errors);
                     if (imageSizeOf != null)
                     {
                         s.ImageWidth = imageSizeOf.ImageWidth;
@@ -203,6 +205,9 @@ namespace Service
             w.WriteString("host", HyperHdr.Host);
             w.WriteNumber("port", HyperHdr.Port);
             w.WriteNumber("priority", HyperHdr.Priority);
+            // Only when on: a file without it is what 1.5.x wrote and can still read (it takes no
+            // unknown keys), so going back to 1.5.x keeps the outputs.
+            if (HyperHdr.FullFrame) w.WriteBoolean("fullFrame", true);
             w.WriteEndObject();
             w.WriteEndObject();
         }
@@ -220,6 +225,7 @@ namespace Service
             w.WriteString("host", HyperHdr.Host);
             w.WriteNumber("port", HyperHdr.Port);
             w.WriteNumber("priority", HyperHdr.Priority);
+            w.WriteBoolean("fullFrame", HyperHdr.FullFrame);
             w.WriteEndObject();
             w.WriteEndObject();
         }
@@ -257,6 +263,16 @@ namespace Service
                 if (Array.IndexOf(allowed, p.Name) < 0) errors.Add($"unknown key {prefix}{p.Name}");
         }
 
+        // hyperhdr.fullFrame: false when missing.
+        private static bool OptionalBool(JsonElement obj, string name, List<string> errors)
+        {
+            if (!obj.TryGetProperty(name, out var v)) return false;
+            if (v.ValueKind == JsonValueKind.True) return true;
+            if (v.ValueKind == JsonValueKind.False) return false;
+            errors.Add($"hyperhdr.{name} must be true or false");
+            return false;
+        }
+
         private static bool StrictBool(JsonElement obj, string name, string section, List<string> errors)
         {
             if (!obj.TryGetProperty(name, out var v)) { errors.Add($"{section}.{name} is missing"); return false; }
@@ -288,9 +304,12 @@ namespace Service
         public int Priority { get; internal set; } = 150;
         public int ImageWidth { get; internal set; } = 64;
         public int ImageHeight { get; internal set; } = 36;
+        // Send HyperHDR the video's downsampled full frame when there is one (HyperHdrFeed, #74).
+        public bool FullFrame { get; internal set; }
         public string Origin => "Tizen Ambilight";
 
-        // Same target and image: an output running with other's settings can be kept as it is.
+        // Same target and image size: an output running with other's settings can be kept as it
+        // is. FullFrame isn't compared: HyperHdrFeed switches it live, without a reconnect.
         public bool SameAs(HyperHdrSettings other) =>
             other != null && Enabled == other.Enabled && Host == other.Host && Port == other.Port
             && Priority == other.Priority && ImageWidth == other.ImageWidth && ImageHeight == other.ImageHeight;
@@ -346,6 +365,7 @@ namespace Service
             }
             s.Port        = OutputConfig.GetInt(obj, "port",        s.Port,        1, 65535, "hyperhdr", warnings, ref valid);
             s.Priority    = OutputConfig.GetInt(obj, "priority",    s.Priority,    HyperHdrProtocol.MinPriority, HyperHdrProtocol.MaxPriority, "hyperhdr", warnings, ref valid);
+            s.FullFrame   = OutputConfig.GetBool(obj, "fullFrame", false, "hyperhdr", warnings);
             var sizeWarnings = new List<string>();
             s.ImageWidth  = OutputConfig.GetInt(obj, "imageWidth",  s.ImageWidth,  EdgeImage.MinSize, EdgeImage.MaxSize, "hyperhdr", sizeWarnings, ref valid);
             s.ImageHeight = OutputConfig.GetInt(obj, "imageHeight", s.ImageHeight, EdgeImage.MinSize, EdgeImage.MaxSize, "hyperhdr", sizeWarnings, ref valid);

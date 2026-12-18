@@ -1,4 +1,5 @@
 using System;
+using System.Runtime.CompilerServices;
 
 namespace Service
 {
@@ -134,4 +135,96 @@ namespace Service
 
         private static int Clamp(int val, int min, int max) => val < min ? min : val > max ? max : val;
     }
+
+    // Turns a whole NV12 frame into a PictureFrame (the full frame for HyperHDR, #74). Each output
+    // pixel covers a block of the source (6×6 of a 960×540 plane) and averages 2 × 2 luma samples
+    // of it, at a quarter and three quarters of the block, with the U, V pair at its centre: 6 reads
+    // a pixel, enough for LED zones. The colour is Nv12EdgeSampler.ToRgb / ToRgbFull in 12-bit
+    // fixed point (Rgb, within 1 of them): on a QN92D the double version cost ~1 µs a pixel (Math.Round,
+    // Min and Max on ARM32), 14–16 ms a picture, ~25% of a core at 12 pictures a second.
+    // No unsafe code (the tests build without it).
+    static class Nv12Downsampler
+    {
+        private const int Shift = 12, Half = 1 << (Shift - 1);
+        private const int MaxLumaSum = 4 * 255;
+
+        // The conversion by the sum of the 4 luma samples: the luma term and the chroma
+        // coefficients, << Shift. For video range the coefficients carry ToRgb's fade near black.
+        internal sealed class Tables
+        {
+            public readonly int[] Luma = new int[MaxLumaSum + 1];
+            public readonly int[] RV = new int[MaxLumaSum + 1], GU = new int[MaxLumaSum + 1], GV = new int[MaxLumaSum + 1], BU = new int[MaxLumaSum + 1];
+
+            public Tables(bool fullRange)
+            {
+                for (int sum = 0; sum <= MaxLumaSum; sum++)
+                {
+                    double y = sum / 4.0, fade = 1;
+                    if (!fullRange && y < 40) { double f = Math.Max(0, (y - 16) / 24); fade = f * f; }
+                    Luma[sum] = Fixed(fullRange ? y : (y - 16) * 1.164);
+                    RV[sum] = Fixed((fullRange ? 1.402 : 1.596) * fade);
+                    GU[sum] = Fixed((fullRange ? 0.344136 : 0.392) * fade);
+                    GV[sum] = Fixed((fullRange ? 0.714136 : 0.813) * fade);
+                    BU[sum] = Fixed((fullRange ? 1.772 : 2.017) * fade);
+                }
+            }
+
+            private static int Fixed(double x) => (int)Math.Round(x * (1 << Shift));
+        }
+
+        internal static readonly Tables Video = new Tables(false), Full = new Tables(true);
+
+        // The colour of 4 luma samples adding up to lumaSum and one U, V pair, into rgb[o..o+2].
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        internal static void Rgb(Tables t, int lumaSum, int u, int v, byte[] rgb, int o)
+        {
+            int l = t.Luma[lumaSum], d = u - 128, e = v - 128;
+            rgb[o] = Clamp((l + t.RV[lumaSum] * e + Half) >> Shift);
+            rgb[o + 1] = Clamp((l - t.GU[lumaSum] * d - t.GV[lumaSum] * e + Half) >> Shift);
+            rgb[o + 2] = Clamp((l + t.BU[lumaSum] * d + Half) >> Shift);
+        }
+
+        private static byte Clamp(int x) => (uint)x <= 255 ? (byte)x : x < 0 ? (byte)0 : (byte)255;
+
+        // A width × height picture of the frame in g, or null if the buffers are too small for g or
+        // the frame is smaller than the picture.
+        public static PictureFrame Downsample(ReadOnlySpan<byte> y, ReadOnlySpan<byte> uv, PlaneGeometry g, bool fullRange,
+            int width = PictureFrame.MaxWidth, int height = PictureFrame.MaxHeight)
+        {
+            if (g.W < width || g.H < height || g.YPitch < g.W || g.CPitch < g.W
+                || (long)g.YPitch * g.H > y.Length || (long)g.CPitch * (g.H / 2) > uv.Length)
+                return null;
+
+            // The columns of each output pixel, worked out once per frame: two luma columns and
+            // the even column of its U, V pair.
+            Span<int> lumaX = stackalloc int[2 * width];
+            Span<int> chromaX = stackalloc int[width];
+            for (int ox = 0; ox < width; ox++)
+            {
+                int x0 = ox * g.W / width, x1 = Math.Max(x0 + 1, (ox + 1) * g.W / width);
+                lumaX[2 * ox] = x0 + (x1 - x0) / 4;
+                lumaX[2 * ox + 1] = x0 + 3 * (x1 - x0) / 4;
+                int pair = ((x0 + x1 - 1) / 2) & ~1;
+                chromaX[ox] = pair + 1 < g.W ? pair : Math.Max(0, pair - 2);
+            }
+
+            var t = fullRange ? Full : Video;
+            var rgb = new byte[width * height * 3];
+            int o = 0;
+            for (int oy = 0; oy < height; oy++)
+            {
+                int y0 = oy * g.H / height, y1 = Math.Max(y0 + 1, (oy + 1) * g.H / height);
+                int top = (y0 + (y1 - y0) / 4) * g.YPitch, bottom = (y0 + 3 * (y1 - y0) / 4) * g.YPitch;
+                int chroma = Math.Min((y0 + y1 - 1) / 4, g.H / 2 - 1) * g.CPitch;
+                for (int ox = 0; ox < width; ox++, o += 3)
+                {
+                    int a = lumaX[2 * ox], b = lumaX[2 * ox + 1];
+                    int c = chroma + chromaX[ox];
+                    Rgb(t, y[top + a] + y[top + b] + y[bottom + a] + y[bottom + b], uv[c], uv[c + 1], rgb, o);
+                }
+            }
+            return new PictureFrame(width, height, rgb);
+        }
+    }
 }
+

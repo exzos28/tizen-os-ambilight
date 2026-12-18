@@ -80,7 +80,17 @@ can block capture or another output.
 | Output | Transport | Runs on | Notes |
 |--------|-----------|---------|-------|
 | `Esp32Output` | UDP 9001 to every discovered host | capture thread (UDP never blocks) | [Frame format](NETWORKING.md#color-frame-udp-9001) |
-| `HyperHdrOutput` | TCP to HyperHDR's FlatBuffers server | own sender + reader threads, one-frame mailbox | Renders a small image (`EdgeImage.cs`); reply-based liveness, reconnect backoff 1–5 s. See [HYPERHDR.md](HYPERHDR.md) |
+| `HyperHdrOutput` | TCP to HyperHDR's FlatBuffers server | own sender + reader threads, one-frame mailbox | Renders a small image (`EdgeImage.cs`), or sends the video's full frame; reply-based liveness, reconnect backoff 1–5 s. See [HYPERHDR.md](HYPERHDR.md) |
+
+HyperHDR's image goes through `HyperHdrFeed.cs` (a mediator): the edges as before, or with
+`hyperhdr.fullFrame` the video plane's whole frame downsampled to 160 × 90
+(`Nv12Downsampler`, from the same capture call as the edge samples, made only while HyperHDR
+is connected). It uses the pictures while they are fresh, switches to them after 0.5 s without
+a gap and back to the edges (rendered at 160 × 90 too) at once when they stop, or after 1 s
+of black pictures while the hardware capture reports a brighter frame. To have pictures where
+the hardware capture works, the video plane is pinned (`CaptureSources.Pin`) while the full
+frame is on and HyperHDR is connected: it runs next to the hardware capture and never steps
+back; the ESP32 keeps the ranking (hardware first).
 
 Which outputs run can change while the service runs ([`set-outputs`](#commands),
 `App.ApplyOutputs`): an output that is turned off is stopped, one that is turned on is
@@ -175,7 +185,7 @@ service runs its captures side by side and picks per frame whose colors go out
   tried after the hardware capture (on a TV without it, the video plane's error says it needs a
   Partner certificate). `capture.sources[]` lists every capture (`state` with `unavailable`, `chosen`,
   `picture`, …). Diagnostics adds one line per capture to
-  the report. The service logs `Resources` (RSS, CPU, chosen capture) every 30 s.
+  the report. The service logs `Resources` (RSS, CPU, chosen capture, the busiest threads) every 30 s.
 
 ### Video-plane capture
 
@@ -199,6 +209,10 @@ a few TVs only ([RESEARCH.md](RESEARCH.md#video-plane-capture-libvideo-capture))
   50 other errors in a row fail the run (`hardware`) and `CaptureLoop` retries.
 - **Needs** a Partner certificate on the TVs reported so far: with a Public one they refuse
   `libvideo-capture` itself. A 2024 QN92D captures with a Public one.
+- **Safety**: like the screen capture below (`GuardedSoftwareSource`): guard bands around its
+  buffers (a write into one turns it off for good) and a `CrashGuard` (`video-plane.guard`).
+- **Full frame**: with `hyperhdr.fullFrame` every frame is also downsampled to a 160 × 90
+  `PictureFrame` for HyperHDR ([Outputs](#outputs)).
 
 ### Screen capture
 
@@ -294,7 +308,7 @@ screen don't show it. Back exits the app from it.
 | `src/screens/Home.tsx` | Lighting on/off, brightness, mode + static colors, style (response preset), the status pills in the header, problem banner |
 | `src/screens/TestPattern.tsx` | Full-screen test patterns for the strip and its calibration, ◀ ▶ to switch ([Test pattern](#test-pattern)) |
 | `src/screens/Layout.tsx` | Strip layout: start corner, direction, LEDs per side; preview and save ([Strip layout](#strip-layout)) |
-| `src/screens/Outputs.tsx` | The two outputs, each with its own switch: ESP32 controllers (list, *Blink to identify*, *Search again*) and HyperHDR (host, port, priority, connection); sends `set-outputs` |
+| `src/screens/Outputs.tsx` | The two outputs, each with its own switch: ESP32 controllers (list, *Blink to identify*, *Search again*) and HyperHDR (host, port, priority, connection, the experimental *Full picture* switch); sends `set-outputs` |
 | `src/screens/Setup.tsx` | First-run wizard *What lights do you have?*; `shouldShowSetup(status)` |
 | `src/screens/hyperhdr.tsx` | The HyperHDR fields and connection line Outputs and the wizard share |
 | `src/screens/Diagnostics.tsx` | Whether this TV supports capture, what its hardware reports, the live preview with *Test pattern*, the outputs' counters, settings warnings, the QR code of a pre-filled TV report ([Diagnostics](#diagnostics)) |

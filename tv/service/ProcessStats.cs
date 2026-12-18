@@ -1,5 +1,8 @@
 using System;
+using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
+using System.Linq;
 
 namespace Service
 {
@@ -33,6 +36,50 @@ namespace Service
             long ms = to.AtMs - from.AtMs;
             if (from.CpuTicks < 0 || to.CpuTicks < 0 || ms <= 0) return -1;
             return (to.CpuTicks - from.CpuTicks) * 10.0 * 100 / ms;   // 1 tick = 10 ms
+        }
+
+        // CPU ticks of this process's threads by name (/proc/self/task/<tid>/stat; threads of the
+        // same name summed: the thread pool's workers, for one). Empty if /proc can't be read.
+        public static Dictionary<string, long> ReadThreads()
+        {
+            var ticks = new Dictionary<string, long>();
+            try
+            {
+                foreach (var task in Directory.GetDirectories("/proc/self/task"))
+                {
+                    string stat;
+                    try { stat = File.ReadAllText(Path.Combine(task, "stat")); }
+                    catch (Exception) { continue; }   // the thread ended
+                    string name = ParseThreadName(stat);
+                    long t = ParseCpuTicks(stat);
+                    if (name == null || t < 0) continue;
+                    ticks[name] = ticks.TryGetValue(name, out long sum) ? sum + t : t;
+                }
+            }
+            catch (Exception) { }
+            return ticks;
+        }
+
+        // The busiest threads between two ReadThreads, "name 12.3%" (of one core) busiest first,
+        // ";"-separated: the count busiest at 1% or more. A thread that ended in between counts
+        // as 0, one that started as all of its time.
+        public static string BusiestThreads(Dictionary<string, long> from, Dictionary<string, long> to, long ms, int count = 5)
+        {
+            if (ms <= 0 || to.Count == 0) return "";
+            return string.Join("; ", to
+                .Select(t => (name: t.Key, percent: Math.Max(0, t.Value - (from.TryGetValue(t.Key, out long was) ? was : 0)) * 10.0 * 100 / ms))
+                .Where(t => t.percent >= 1)
+                .OrderByDescending(t => t.percent)
+                .Take(count)
+                .Select(t => t.name + " " + t.percent.ToString("0.0", CultureInfo.InvariantCulture) + "%"));
+        }
+
+        // The thread name in a /proc/<pid>/task/<tid>/stat line (between the first "(" and the
+        // last ")": it may contain both); null if there is none.
+        public static string ParseThreadName(string stat)
+        {
+            int open = stat.IndexOf('('), close = stat.LastIndexOf(')');
+            return open < 0 || close <= open ? null : stat.Substring(open + 1, close - open - 1);
         }
 
         // VmRSS from /proc/self/status, in kB; -1 if missing.

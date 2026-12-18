@@ -47,7 +47,8 @@
         "enabled": { "type": "boolean", "description": "HyperHDR output is on." },
         "host": { "$ref": "outputs.schema.json#/$defs/hyperhdrHost" },
         "port": { "$ref": "outputs.schema.json#/$defs/hyperhdrPort" },
-        "priority": { "$ref": "outputs.schema.json#/$defs/hyperhdrPriority" }
+        "priority": { "$ref": "outputs.schema.json#/$defs/hyperhdrPriority" },
+        "fullFrame": { "$ref": "outputs.schema.json#/$defs/hyperhdrFullFrame", "description": "Missing from services older than 1.6.0." }
       }
     },
     "CaptureDelaySource": {
@@ -205,8 +206,22 @@
         "endpoint": { "type": "string", "description": "`host:port` of the HyperHDR FlatBuffers server." },
         "connected": { "type": "boolean", "description": "The TCP connection is open." },
         "replies": { "type": "integer", "minimum": 0, "description": "Replies received from HyperHDR on this connection." },
-        "lastError": { "type": ["string", "null"], "description": "Message of the last connection error." }
+        "lastError": { "type": ["string", "null"], "description": "Message of the last connection error." },
+        "fullFrame": { "type": "boolean", "description": "The full frame is on (`hyperhdr.fullFrame`). Missing from services older than 1.6.0, like the fields below." },
+        "image": { "$ref": "#/$defs/HyperHdrImageKind" },
+        "edgesWhy": { "$ref": "#/$defs/HyperHdrEdgesWhy" },
+        "pictures": { "type": "integer", "minimum": 0, "description": "Full-frame pictures sent since the service started (with the full frame on)." }
       }
+    },
+    "HyperHdrImageKind": {
+      "title": "HyperHdrImageKind",
+      "enum": ["edges", "picture"],
+      "description": "What HyperHDR gets now. `edges`: the image made from the 14 edge samples. `picture`: the video's downsampled full frame."
+    },
+    "HyperHdrEdgesWhy": {
+      "title": "HyperHdrEdgesWhy",
+      "enum": ["disconnected", "noPicture", "dark", "starting"],
+      "description": "Why HyperHDR gets the edges with the full frame on. `disconnected`: HyperHDR isn't connected (the video capture isn't asked for pictures then). `noPicture`: the video capture has no picture (a menu, this app, protected video, or no video capture on this TV). `dark`: its picture stays black while the hardware capture sees one (protected video on some firmware). `starting`: pictures just came back; the switch waits 0.5 s."
     },
     "HyperHdrOutputStatus": {
       "title": "HyperHdrOutputStatus",

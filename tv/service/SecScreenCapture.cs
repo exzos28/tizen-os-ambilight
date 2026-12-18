@@ -20,7 +20,7 @@ namespace Service
     //
     // Codes (Capture): the library's own plus FormatBase + format and OutsideBuffers, read by
     // VideoPlaneCapture.ScreenMeaning. The library and the buffers live for the rest of the process.
-    sealed unsafe class SecScreenCapture : IVideoPlaneSource
+    sealed class SecScreenCapture : INativePlane
     {
         [DllImport("libdl.so.2")] static extern IntPtr dlopen(string filename, int flags);
         [DllImport("libdl.so.2")] static extern IntPtr dlerror();
@@ -35,11 +35,10 @@ namespace Service
         public const int FormatBase = VideoPlaneCapture.ScreenFormatBase, OutsideBuffers = VideoPlaneCapture.ScreenOutsideBuffers,
                          Odd = VideoPlaneCapture.ScreenOdd;
 
-        const int HeaderBytes = 128, GuardBytes = 128;
+        const int HeaderBytes = 128;
         const int YCapacity = 1024 * 1024, UvCapacity = 2 * 1024 * 1024;
         const int OffYSize = 0, OffUvSize = 4, OffWidth = 8, OffHeight = 12, OffY = 16, OffUv = 20,
                   OffFormat = 24, OffFlag = 28;
-        const byte Guard = 0xA5;
 
         private readonly CaptureScreen _call;
         private readonly Action<string, string> _log;
@@ -55,8 +54,9 @@ namespace Service
             _log = log;
         }
 
-        // Capture calls that returned, for CrashGuard.
+        // Capture calls that returned, for CrashGuard; whether it wrote into a guard band.
         public long Calls { get; private set; }
+        public bool Violated { get; private set; }
 
         public string Label => "screen capture";
         public bool FullRange => true;
@@ -84,7 +84,7 @@ namespace Service
             retH = Marshal.ReadInt32(h, OffHeight);
             retYPitch = retW;   // packed planes
             retCPitch = retW;
-            if (!_header.GuardsIntact || !_y.GuardsIntact || !_uv.GuardsIntact) return OutsideBuffers;
+            if (!_header.GuardsIntact || !_y.GuardsIntact || !_uv.GuardsIntact) { Violated = true; return OutsideBuffers; }
 
             int flag = Marshal.ReadInt32(h, OffFlag);
             if (flag != _lastFlag)
@@ -136,36 +136,6 @@ namespace Service
             }
             log("ScreenLoad", Invariant($"{Library}, request {Width}x{Height}"));
             return new SecScreenCapture(Marshal.GetDelegateForFunctionPointer<CaptureScreen>(fn), log);
-        }
-
-        // Native memory with a guard band before and after it; never freed (the library may keep
-        // the pointers).
-        private sealed class GuardedBuffer
-        {
-            private readonly IntPtr _allocation;
-            private readonly int _size;
-
-            public GuardedBuffer(int size)
-            {
-                _size = size;
-                _allocation = Marshal.AllocHGlobal(size + 2 * GuardBytes);
-                Pointer = IntPtr.Add(_allocation, GuardBytes);
-                new Span<byte>((void*)_allocation, GuardBytes).Fill(Guard);
-                Span.Clear();
-                new Span<byte>((void*)IntPtr.Add(Pointer, size), GuardBytes).Fill(Guard);
-            }
-
-            public IntPtr Pointer { get; }
-            public Span<byte> Span => new Span<byte>((void*)Pointer, _size);
-
-            public bool GuardsIntact => Intact((byte*)_allocation) && Intact((byte*)Pointer + _size);
-
-            private static bool Intact(byte* band)
-            {
-                for (int i = 0; i < GuardBytes; i++)
-                    if (band[i] != Guard) return false;
-                return true;
-            }
         }
     }
 }

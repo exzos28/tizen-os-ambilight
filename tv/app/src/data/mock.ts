@@ -12,6 +12,7 @@
 // ?outputs=package    never configured: ESP32 on, HyperHDR off, from res/ambilight.json (default)
 // ?outputs=both       saved: ESP32 and HyperHDR at 192.168.50.20 (connected)
 // ?outputs=hyperhdr   saved: HyperHDR only
+// ?full=1             HyperHDR's full frame on (pictures with ?capture=videoPlane)
 // A HyperHDR host connects 1 s after set-outputs if it starts with 192.168. or ends in .local;
 // any other host is refused.
 //
@@ -93,7 +94,7 @@ export function createMock(state: MockState, preset: MockOutputs = readMockOutpu
   const outputs: OutputsStatus = {
     source: preset === 'package' ? 'package' : 'saved',
     esp32: { enabled: preset !== 'hyperhdr' },
-    hyperhdr: { enabled: preset !== 'package', host: preset === 'package' ? '' : HYPERHDR_HOST, port: 19400, priority: 150 },
+    hyperhdr: { enabled: preset !== 'package', host: preset === 'package' ? '' : HYPERHDR_HOST, port: 19400, priority: 150, fullFrame: query.get('full') === '1' },
   };
   /** When the HyperHDR target was last set (it connects a moment later). */
   let hyperHdrSince = t0 - 60000;
@@ -157,7 +158,15 @@ export function createMock(state: MockState, preset: MockOutputs = readMockOutpu
       return { enabled: true, endpoint, connected: false, replies: 0, lastError: `Connection refused (${endpoint})` };
     }
     if (captureRuns()) hyperHdrReplies += 7;
-    return { enabled: true, endpoint, connected: true, replies: hyperHdrReplies, lastError: null };
+    // The full frame (#74): pictures from the video plane with ?capture=videoPlane, else the edges.
+    const full = !!h.fullFrame;
+    const picture = full && plane === 'videoPlane' && captureRuns();
+    return {
+      enabled: true, endpoint, connected: true, replies: hyperHdrReplies, lastError: null,
+      fullFrame: full, image: picture ? 'picture' : 'edges',
+      ...(full ? { pictures: picture ? hyperHdrReplies : 0 } : {}),
+      ...(full && !picture ? { edgesWhy: 'noPicture' as const } : {}),
+    };
   }
 
   // Checks like the service's (OutputConfig.cs): the whole command fails on the first problem.
@@ -177,7 +186,7 @@ export function createMock(state: MockState, preset: MockOutputs = readMockOutpu
     }
     outputs.source = 'saved';
     outputs.esp32 = { enabled: o.esp32.enabled };
-    outputs.hyperhdr = { enabled: o.hyperhdr.enabled, host, port: o.hyperhdr.port, priority };
+    outputs.hyperhdr = { enabled: o.hyperhdr.enabled, host, port: o.hyperhdr.port, priority, fullFrame: o.hyperhdr.fullFrame ?? false };
     return delay({ ok: true, error: null }, 150);
   }
 

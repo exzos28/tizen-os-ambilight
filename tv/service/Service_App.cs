@@ -19,12 +19,16 @@ namespace Service
         // Swapped by ApplyOutputs (main thread), read by OnFrame (capture thread).
         private volatile Esp32Output _esp32;
         private volatile HyperHdrOutput _hyperHdr;
+        // What HyperHDR gets: the edges, or the video's full frame (hyperhdr.fullFrame, #74).
+        private HyperHdrFeed _feed;
+        private CaptureBackend _captureMode;
         private OutputConfig _config;   // in effect; main thread only
         // Swapped by set-capture (main thread), read by the capture thread before every frame.
         private volatile CaptureSettings _captureSettings;
         private CaptureSources _capture;
         private System.Threading.Timer _resources;
         private ProcessStats.Sample _lastStats;
+        private Dictionary<string, long> _lastThreads = new Dictionary<string, long>();
         // The software capture (TVs without the hardware one); loaded on its first run, capture thread only.
         private StatusPort _statusPort;
         private string _version;   // package version, null if it could not be read
@@ -114,6 +118,8 @@ namespace Service
             // The launcher's saved outputs (set-outputs) if there are valid ones, otherwise
             // res/ambilight.json from the package.
             var config = OutputConfig.LoadEffective(Path.Combine(DirectoryInfo.Resource, Config.OutputConfigFile), SavedOutputsPath);
+            _feed = new HyperHdrFeed(image => _hyperHdr?.Offer(image), () => _hyperHdr?.IsConnected == true,
+                () => _capture?.IsPaused == true, (e, d) => SendLog(e, d));
             // The delay saved with set-capture, otherwise this TV model's default.
             _captureSettings = CaptureSettings.Load(ReadModel(), SavedCapturePath);
 
@@ -148,24 +154,37 @@ namespace Service
             Action<string, string> log = (e, d) => SendLog(e, d);
             var sources = CaptureSources.ForMode(mode,
                 new PpiSource((e, d) => SendLog(e, $"source={CaptureSources.Ppi} {d}"), () => _captureSettings.DelayMs),
-                new VideoPlaneSource(DirectoryInfo.Resource, (e, d) => SendLog(e, $"source={CaptureSources.VideoPlane} {d}")),
+                new VideoPlaneSource(DirectoryInfo.Resource, new CrashGuard(Path.Combine(DirectoryInfo.Data, Config.VideoPlaneGuardFile), _version),
+                    _feed.SinkFor(CaptureSources.VideoPlane, VideoPlaneSource.FrameStaleMs),
+                    (e, d) => SendLog(e, $"source={CaptureSources.VideoPlane} {d}")),
                 new ScreenSource(new CrashGuard(Path.Combine(DirectoryInfo.Data, Config.ScreenCaptureGuardFile), _version),
+                    _feed.SinkFor(CaptureSources.Screen, ScreenSource.FrameStaleMs),
                     (e, d) => SendLog(e, $"source={CaptureSources.Screen} {d}")));
             _capture = new CaptureSources(sources, OnFrame, log, 2000, new[] { 1_000, 2_000, 3_000, 5_000, 10_000, 30_000 });
+            // The full frame needs the video plane running while HyperHDR is connected, whatever the
+            // hardware capture does. The screen capture isn't pinned (tested on one model only), but
+            // where it runs anyway (a TV with neither of the others) its pictures are used too.
+            _captureMode = mode;
+            _capture.Pin(CaptureSources.VideoPlane, () => _feed.Wanted);
+            WarnFullFrameWithoutPictures(_config);
             _capture.Start();
 
             // What the captures cost: memory and CPU of the whole process every 30 s.
             _lastStats = ProcessStats.Read();
+            _lastThreads = ProcessStats.ReadThreads();
             _resources = new System.Threading.Timer(_ => LogResources(), null, 30_000, 30_000);
         }
 
         private void LogResources()
         {
             var now = ProcessStats.Read();
+            var threads = ProcessStats.ReadThreads();
             double cpu = ProcessStats.CpuPercent(_lastStats, now);
+            string busiest = ProcessStats.BusiestThreads(_lastThreads, threads, now.AtMs - _lastStats.AtMs);
             _lastStats = now;
+            _lastThreads = threads;
             var capture = _capture;
-            SendLog("Resources", Invariant($"rssKb={now.RssKb} cpu={(cpu < 0 ? "?" : cpu.ToString("0.0", CultureInfo.InvariantCulture))}% heap={GC.GetTotalMemory(false)} chosen={capture?.Chosen ?? "none"} videoPlane={(capture?.IsActive(CaptureSources.VideoPlane) == true ? "active" : "waiting")}"));
+            SendLog("Resources", Invariant($"rssKb={now.RssKb} cpu={(cpu < 0 ? "?" : cpu.ToString("0.0", CultureInfo.InvariantCulture))}% heap={GC.GetTotalMemory(false)} chosen={capture?.Chosen ?? "none"} videoPlane={(capture?.IsActive(CaptureSources.VideoPlane) == true ? "active" : "waiting")} threads=[{busiest}]"));
         }
 
         // The package version from tizen-manifest.xml / config.xml (synced from package.json
@@ -204,7 +223,7 @@ namespace Service
             var capture = _capture;
             return StatusJson.Build(w => StatusJson.WriteService(w, _version, capture != null ? (Action<Utf8JsonWriter>)capture.WriteJson : null,
                 esp32 != null ? (Action<Utf8JsonWriter>)esp32.WriteStatus : null,
-                hyperHdr != null ? (Action<Utf8JsonWriter>)hyperHdr.WriteStatus : null,
+                hyperHdr != null ? (Action<Utf8JsonWriter>)(w => hyperHdr.WriteStatus(w, _feed.WriteJson)) : null,
                 _config, _captureSettings));
         }
 
@@ -214,7 +233,9 @@ namespace Service
         private void OnFrame(EdgeFrame frame)
         {
             _esp32?.Send(frame);        // UDP, non-blocking
-            _hyperHdr?.Offer(frame);    // mailbox; sent on the HyperHDR thread
+            // HyperHDR: these edges or the full frame (HyperHdrFeed); a mailbox, sent on its thread.
+            // Called under FrameArbiter's lock, so Chosen is this frame's source (null for black).
+            if (_hyperHdr != null) _feed.OnEdges(frame, _capture?.Chosen);
         }
 
         #endregion
@@ -265,9 +286,18 @@ namespace Service
             }
 
             _config = next;
+            _feed.FullFrame = next.HyperHdr.Enabled && next.HyperHdr.FullFrame;
+            if (_capture != null) WarnFullFrameWithoutPictures(next);
             var hyperHdr = _hyperHdr;
             SendLog("Config", $"source={(next.Source == OutputSource.Saved ? "saved" : "package")} esp32={next.Esp32Enabled} hyperhdr={(hyperHdr != null ? hyperHdr.Endpoint : "off")}");
             foreach (var warning in next.Warnings) SendLog("ConfigWarning", warning);
+        }
+
+        // captureBackend "ppi" runs no software capture, so there are no pictures for the full frame.
+        private void WarnFullFrameWithoutPictures(OutputConfig config)
+        {
+            if (config.HyperHdr.Enabled && config.HyperHdr.FullFrame && _captureMode == CaptureBackend.Ppi)
+                SendLog("ConfigWarning", "hyperhdr.fullFrame needs a software capture, and captureBackend ppi runs none: HyperHDR gets the edges");
         }
 
         OutputConfig ICommandTarget.Outputs => _config;

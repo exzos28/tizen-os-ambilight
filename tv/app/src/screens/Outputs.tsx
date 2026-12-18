@@ -6,7 +6,7 @@
 import '@ambilight/ui/tokens.css';
 import { useEffect, useState } from 'preact/hooks';
 import { BlinkIcon, Button, CheckIcon, ChipIcon, KeyHint, RefreshIcon, StatusDot, StatusPill, Switch } from '@ambilight/ui';
-import type { OutputsStatus, ServiceOutputs } from '@ambilight/protocol';
+import type { HyperHdrOutputStatus, OutputsStatus, ServiceOutputs } from '@ambilight/protocol';
 import { Footer } from '../components/Footer';
 import { type Controller, unreachable } from '../controllers';
 import type { ServiceLink } from '../data';
@@ -37,7 +37,7 @@ const FIELDS: { id: FieldId; label: string; hint: string; numeric?: boolean }[] 
 type Where = 'esp' | 'hdr' | 'blink';
 
 const OK_HINT: Record<string, string> = {
-  'run-setup': 'Run setup', 'esp-switch': 'On / off', 'hdr-switch': 'On / off',
+  'run-setup': 'Run setup', 'esp-switch': 'On / off', 'hdr-switch': 'On / off', 'hdr-full': 'On / off',
   'esp-blink': 'Blink', 'esp-search': 'Search', 'hdr-test': 'Test',
 };
 
@@ -69,6 +69,9 @@ export function Outputs(p: ScreenProps) {
 
   const espOn = !!outputs?.esp32.enabled;
   const hdrOn = !!outputs?.hyperhdr.enabled;
+  /** A service older than 1.6.0 has no full frame: the switch isn't shown. */
+  const fullKnown = outputs?.hyperhdr.fullFrame !== undefined;
+  const fullOn = !!outputs?.hyperhdr.fullFrame;
   const watching = Date.now() < testUntil;
 
   // ---------------------------------------------------------------- focus grid
@@ -90,6 +93,7 @@ export function Outputs(p: ScreenProps) {
   grid.push([{ id: 'hdr-port', col: 2, nav: { left: back } }]);
   grid.push([{ id: 'hdr-priority', col: 2, nav: { left: back } }]);
   grid.push([{ id: 'hdr-test', col: 2, nav: { left: back } }]);
+  if (fullKnown) grid.push([{ id: 'hdr-full', col: 2, nav: { left: back } }]);
   const ids = grid.flat().map((it) => it.id);
   const current = ids.includes(focus) ? focus : 'esp-switch';
   useEffect(() => { if (current !== focus) setFocus(current); }, [current]);
@@ -121,6 +125,11 @@ export function Outputs(p: ScreenProps) {
     const s = settingsOf(shown, true);
     if (typeof s === 'string') { setError({ where: 'hdr', text: s }); return; }
     apply('hdr', 'hdr-switch', outputsWith(outputs, { hyperhdr: s })).then((ok) => { if (ok) setTestUntil(Date.now() + TEST_MS); });
+  };
+
+  const toggleFull = () => {
+    if (!outputs || !fullKnown) return;
+    apply('hdr', 'hdr-full', outputsWith(outputs, { hyperhdr: { ...outputs.hyperhdr, fullFrame: !fullOn } }));
   };
 
   const test = async () => {
@@ -171,6 +180,7 @@ export function Outputs(p: ScreenProps) {
     else if (id === 'esp-blink') blink();
     else if (id === 'esp-search') search();
     else if (id === 'hdr-test') test();
+    else if (id === 'hdr-full') toggleFull();
     else if (id.startsWith('hdr-')) startEdit(id.slice(4) as FieldId);
   };
 
@@ -306,6 +316,18 @@ export function Outputs(p: ScreenProps) {
           </div>
           {error?.where === 'hdr' && <p class="out-error" role="alert">{error.text}</p>}
 
+          {fullKnown && (
+            <div class={`out-full${f('hdr-full') ? ' focused' : ''}`}>
+              <span class="out-conn-text">
+                <span class="out-full-title" id="out-hdr-full">Full picture <span class="out-tag">Experimental</span></span>
+                <span class="out-card-sub">{fullLine(status?.hyperhdr, fullOn)}</span>
+              </span>
+              <div class="out-switch" role="switch" aria-checked={fullOn} aria-labelledby="out-hdr-full">
+                <Switch on={fullOn} accent />
+              </div>
+            </div>
+          )}
+
           <p class="out-note bottom">Switched off, the address is kept and nothing is sent to the server. A lower priority number wins over other HyperHDR sources.</p>
         </section>
       </div>
@@ -355,6 +377,20 @@ function ControllerItem({ c, title, compact, link }: { c: Controller; title: str
       )}
     </li>
   );
+}
+
+/** The full-picture switch's line: what it does, or what HyperHDR gets now. */
+function fullLine(h: HyperHdrOutputStatus | undefined, on: boolean): string {
+  if (!on) return 'Sends HyperHDR the whole video picture instead of the screen edges. Uses more CPU; menus and protected video use the edges.';
+  if (!h?.enabled) return 'On · used while HyperHDR is on';
+  if (h.image === 'picture') return `On · HyperHDR gets the video picture · ${h.pictures ?? 0} sent`;
+  const why: Record<string, string> = {
+    disconnected: 'waits for HyperHDR to connect',
+    noPicture: 'no video right now (a menu, this app, protected video, or no video capture on this TV)',
+    dark: 'the video capture shows black while the TV shows a picture (protected video)',
+    starting: 'switching to the video picture',
+  };
+  return `On · edges for now: ${why[h.edgesWhy ?? 'noPicture']}`;
 }
 
 const SIGNAL = ['Weak signal', 'Fair signal', 'Good signal', 'Excellent signal'];
