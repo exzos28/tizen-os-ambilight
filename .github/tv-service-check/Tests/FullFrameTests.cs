@@ -27,6 +27,10 @@ namespace Service
             return o;
         }
 
+        // Every channel within 1.
+        private static bool Near(byte[] a, byte[] b) =>
+            Math.Abs(a[0] - b[0]) <= 1 && Math.Abs(a[1] - b[1]) <= 1 && Math.Abs(a[2] - b[2]) <= 1;
+
         private static byte[] PixelAt(PictureFrame p, int x, int y) =>
             new[] { p.Rgb[(y * p.Width + x) * 3], p.Rgb[(y * p.Width + x) * 3 + 1], p.Rgb[(y * p.Width + x) * 3 + 2] };
 
@@ -55,10 +59,10 @@ namespace Service
             var (y, uv) = Quadrants(960, 540, 960, q);
             var p = Nv12Downsampler.Downsample(y, uv, new PlaneGeometry(960, 540, 960, 960), false);
             Check(p != null && p.Width == 160 && p.Height == 90 && p.Rgb.Length == 160 * 90 * 3, "960×540 → a 160×90 picture");
-            Check(Dist(PixelAt(p, 0, 0), Rgb(81, 90, 240)) == 0 && Dist(PixelAt(p, 159, 0), Rgb(145, 54, 34)) == 0
-                  && Dist(PixelAt(p, 0, 89), Rgb(41, 240, 110)) == 0 && Dist(PixelAt(p, 159, 89), Rgb(235, 128, 128)) == 0,
-                "picture corners: top-left, top-right, bottom-left, bottom-right in place, converted like the edge samples");
-            Check(Dist(PixelAt(p, 79, 44), Rgb(81, 90, 240)) == 0 && Dist(PixelAt(p, 80, 45), Rgb(235, 128, 128)) == 0,
+            Check(Near(PixelAt(p, 0, 0), Rgb(81, 90, 240)) && Near(PixelAt(p, 159, 0), Rgb(145, 54, 34))
+                  && Near(PixelAt(p, 0, 89), Rgb(41, 240, 110)) && Near(PixelAt(p, 159, 89), Rgb(235, 128, 128)),
+                "picture corners: top-left, top-right, bottom-left, bottom-right in place, converted like the edge samples (within 1)");
+            Check(Near(PixelAt(p, 79, 44), Rgb(81, 90, 240)) && Near(PixelAt(p, 80, 45), Rgb(235, 128, 128)),
                 "quadrant borders fall between output pixels (6×6 blocks)");
 
             var (yp, uvp) = Quadrants(960, 540, 1024, q);
@@ -68,6 +72,21 @@ namespace Service
             var (ys, uvs) = Quadrants(320, 180, 320, new[] { new[] { 128, 128, 128 }, new[] { 128, 128, 128 }, new[] { 128, 128, 128 }, new[] { 128, 128, 128 } });
             var ps = Nv12Downsampler.Downsample(ys, uvs, new PlaneGeometry(320, 180, 320, 320), true);
             Check(ps != null && Dist(PixelAt(ps, 80, 45), new byte[] { 128, 128, 128 }) == 0 && ps.MeanRgb == 128, "320×180 full range (the screen capture): grey stays grey");
+
+            // The fixed-point colour stays within 1 of the double conversion the edge samples use.
+            int worst = 0;
+            var fixedRgb = new byte[3];
+            var exact = new byte[3];
+            foreach (bool full in new[] { false, true })
+                for (int sum = 0; sum <= 4 * 255; sum++)
+                    for (int u = 0; u <= 255; u += 5)
+                        for (int v = 0; v <= 255; v += 5)
+                        {
+                            Nv12Downsampler.Rgb(full ? Nv12Downsampler.Full : Nv12Downsampler.Video, sum, u, v, fixedRgb, 0);
+                            if (full) Nv12EdgeSampler.ToRgbFull(sum / 4.0, u, v, exact); else Nv12EdgeSampler.ToRgb(sum / 4.0, u, v, exact);
+                            for (int c = 0; c < 3; c++) worst = Math.Max(worst, Math.Abs(fixedRgb[c] - exact[c]));
+                        }
+            Check(worst <= 1, $"fixed-point colour within 1 of ToRgb / ToRgbFull for every luma sum, U and V in steps of 5 (worst {worst})");
 
             Check(Nv12Downsampler.Downsample(ys, uvs, new PlaneGeometry(100, 50, 100, 100), false) == null, "a frame smaller than the picture: none");
             Check(Nv12Downsampler.Downsample(new byte[100], uv, new PlaneGeometry(960, 540, 960, 960), false) == null, "buffers too small for the frame: none");

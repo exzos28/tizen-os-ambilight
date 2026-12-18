@@ -149,6 +149,47 @@ namespace Service
             Check(Same(Px(o, 16, 8, 0), new byte[] { 10, 0, 0 }) && Same(Px(o, 16, 15, 8), new byte[] { 0, 20, 0 })
                   && Same(Px(o, 16, 8, 15), new byte[] { 0, 0, 30 }) && Same(Px(o, 16, 0, 8), new byte[] { 40, 0, 0 }),
                   "one sample per edge fills each edge with that sample");
+
+            // The same bytes as interpolating every pixel on its own (the first version), at any size.
+            var random = new Random(7);
+            var frames = new List<EdgeFrame> { f, one, new EdgeFrame(4, 3, red) };
+            foreach (var (fh, fv) in new[] { (4, 3), (8, 5), (2, 1) })
+            {
+                var bytes = new byte[2 * (fh + fv) * 3];
+                random.NextBytes(bytes);
+                frames.Add(new EdgeFrame(fh, fv, bytes));
+            }
+            bool same = true;
+            foreach (var frame in frames)
+                foreach (var (rw, rh) in new[] { (64, 36), (160, 90), (8, 8), (9, 17), (33, 8), (256, 144) })
+                    same &= EdgeImage.Render(frame, rw, rh).AsSpan().SequenceEqual(ReferenceEdgeImage(frame, rw, rh));
+            Check(same, "the edge image is the same as rendering every pixel on its own, for 6 frames at 6 sizes");
+        }
+
+        // EdgeImage.Render as it was before it interpolated each edge once: every pixel on its own.
+        private static byte[] ReferenceEdgeImage(EdgeFrame frame, int width, int height)
+        {
+            var img = new byte[width * height * 3];
+            for (int y = 0; y < height; y++)
+                for (int x = 0; x < width; x++)
+                {
+                    double dTop = y + 0.5, dBottom = height - y - 0.5, dLeft = x + 0.5, dRight = width - x - 0.5;
+                    double min = Math.Min(Math.Min(dTop, dBottom), Math.Min(dLeft, dRight));
+                    int baseOffset, count;
+                    double s;
+                    if (min == dTop) { baseOffset = frame.TopOffset; count = frame.H; s = (double)x / (width - 1); }
+                    else if (min == dRight) { baseOffset = frame.RightOffset; count = frame.V; s = (double)y / (height - 1); }
+                    else if (min == dBottom) { baseOffset = frame.BottomOffset; count = frame.H; s = (double)(width - 1 - x) / (width - 1); }
+                    else { baseOffset = frame.LeftOffset; count = frame.V; s = (double)(height - 1 - y) / (height - 1); }
+                    int o = (y * width + x) * 3;
+                    if (count == 1) { for (int c = 0; c < 3; c++) img[o + c] = frame.Rgb[baseOffset + c]; continue; }
+                    double t = s * (count - 1);
+                    int lo = Math.Min((int)t, count - 1), hi = Math.Min(lo + 1, count - 1);
+                    double fr = t - lo;
+                    for (int c = 0; c < 3; c++)
+                        img[o + c] = (byte)Math.Round(frame.Rgb[baseOffset + lo * 3 + c] + (frame.Rgb[baseOffset + hi * 3 + c] - frame.Rgb[baseOffset + lo * 3 + c]) * fr);
+                }
+            return img;
         }
 
         // ---------------------------------------------------------------- Protocol

@@ -32,33 +32,45 @@ namespace Service
             if (height < MinSize || height > MaxSize) throw new ArgumentOutOfRangeException(nameof(height));
             if (img == null || img.Length != width * height * 3) throw new ArgumentException("img must be width*height*3 bytes", nameof(img));
 
+            // A pixel's colour depends only on its column (top and bottom edges) or its row
+            // (left and right): each edge is interpolated once into a line, and the pixels copy
+            // from it. Interpolating every pixel took ~1.5 µs a pixel on a QN92D, 15% of a core
+            // for 160×90 at 7 fps.
             var rgb = frame.Rgb;
-
+            Span<byte> top = stackalloc byte[width * 3], bottom = stackalloc byte[width * 3];
+            Span<byte> left = stackalloc byte[height * 3], right = stackalloc byte[height * 3];
+            for (int x = 0; x < width; x++)
+            {
+                Sample(rgb, frame.TopOffset, frame.H, (double)x / (width - 1), top, x * 3);
+                Sample(rgb, frame.BottomOffset, frame.H, (double)(width - 1 - x) / (width - 1), bottom, x * 3);
+            }
             for (int y = 0; y < height; y++)
             {
-                for (int x = 0; x < width; x++)
+                Sample(rgb, frame.RightOffset, frame.V, (double)y / (height - 1), right, y * 3);
+                Sample(rgb, frame.LeftOffset, frame.V, (double)(height - 1 - y) / (height - 1), left, y * 3);
+            }
+
+            int o = 0;
+            for (int y = 0; y < height; y++)
+            {
+                // Twice the distance from the pixel centre to each edge, so it stays an integer.
+                int dTop = 2 * y + 1, dBottom = 2 * (height - y) - 1;
+                for (int x = 0; x < width; x++, o += 3)
                 {
-                    // Distance from the pixel centre to each edge, in pixels.
-                    double dTop = y + 0.5, dBottom = height - y - 0.5;
-                    double dLeft = x + 0.5, dRight = width - x - 0.5;
-                    double min = Math.Min(Math.Min(dTop, dBottom), Math.Min(dLeft, dRight));
-
-                    int baseOffset, count;
-                    double s;   // position along the edge in sample order, 0..1
-                    if (min == dTop)        { baseOffset = frame.TopOffset;    count = frame.H; s = (double)x / (width - 1); }
-                    else if (min == dRight) { baseOffset = frame.RightOffset;  count = frame.V; s = (double)y / (height - 1); }
-                    else if (min == dBottom){ baseOffset = frame.BottomOffset; count = frame.H; s = (double)(width - 1 - x) / (width - 1); }
-                    else                    { baseOffset = frame.LeftOffset;   count = frame.V; s = (double)(height - 1 - y) / (height - 1); }
-
-                    int o = (y * width + x) * 3;
-                    Sample(rgb, baseOffset, count, s, img, o);
+                    int dLeft = 2 * x + 1, dRight = 2 * (width - x) - 1;
+                    int min = Math.Min(Math.Min(dTop, dBottom), Math.Min(dLeft, dRight));
+                    ReadOnlySpan<byte> px = min == dTop ? top.Slice(x * 3, 3)
+                        : min == dRight ? right.Slice(y * 3, 3)
+                        : min == dBottom ? bottom.Slice(x * 3, 3)
+                        : left.Slice(y * 3, 3);
+                    img[o] = px[0]; img[o + 1] = px[1]; img[o + 2] = px[2];
                 }
             }
             return img;
         }
 
         // Linear interpolation between neighbouring samples of one edge.
-        private static void Sample(byte[] rgb, int baseOffset, int count, double s, byte[] dst, int o)
+        private static void Sample(byte[] rgb, int baseOffset, int count, double s, Span<byte> dst, int o)
         {
             if (count == 1)
             {
