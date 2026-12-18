@@ -817,8 +817,11 @@ export interface HyperHdrOutputSettings {
   /** Stream to HyperHDR. */
   enabled: boolean
   /**
-   * IP address or host name of the HyperHDR machine; surrounding spaces are ignored. Must not be
-   * empty while `enabled` is true (not expressible in the schema; the service checks it).
+   * IP address or host name of the HyperHDR machine; surrounding spaces are ignored, and the
+   * characters on-screen keyboards type in place of the dot (`,`, the Arabic comma `،`, the
+   * full-width and ideographic stops) are read as `.`. Then only ASCII letters, digits, `.`, `-`,
+   * `_` and `:` may remain. Must not be empty while `enabled` is true (not expressible in the
+   * schema; the service checks both).
    */
   host: string
   /**
@@ -938,8 +941,11 @@ export interface HyperHdrOutputSettingsInEffect {
   /** HyperHDR output is on. */
   enabled: boolean
   /**
-   * IP address or host name of the HyperHDR machine; surrounding spaces are ignored. Must not be
-   * empty while `enabled` is true (not expressible in the schema; the service checks it).
+   * IP address or host name of the HyperHDR machine; surrounding spaces are ignored, and the
+   * characters on-screen keyboards type in place of the dot (`,`, the Arabic comma `،`, the
+   * full-width and ideographic stops) are read as `.`. Then only ASCII letters, digits, `.`, `-`,
+   * `_` and `:` may remain. Must not be empty while `enabled` is true (not expressible in the
+   * schema; the service checks both).
    */
   host: string
   /**

@@ -21,9 +21,21 @@ export const draftOf = (h: HyperHdrOutputSettingsInEffect): HyperHdrDraft => ({
   host: h.host, port: String(h.port), priority: String(h.priority),
 });
 
+/**
+ * The host as the service will take it: trimmed, with what on-screen keyboards type in place of
+ * the dot ("," and the Arabic comma "،" among them) read as ".". The same list as the service's
+ * HyperHdrSettings.DotLookalikes; other odd characters are left for its error text.
+ */
+export const hostOf = (typed: string) => typed.trim().replace(/[,\u060C\u066B\u3002\uFF0E\uFF61]/g, '.');
+
+/** A field of the draft as it will be sent. */
+export const fieldOf = (d: HyperHdrDraft, id: FieldId) => (id === 'host' ? hostOf(d.host) : d[id].trim());
+
 /** The draft differs from the settings in effect. */
-export const draftDirty = (d: HyperHdrDraft, h: HyperHdrOutputSettingsInEffect) =>
-  d.host.trim() !== h.host || d.port.trim() !== String(h.port) || d.priority.trim() !== String(h.priority);
+export const draftDirty = (d: HyperHdrDraft, h: HyperHdrOutputSettingsInEffect) => {
+  const now = draftOf(h);
+  return (['host', 'port', 'priority'] as const).some((id) => fieldOf(d, id) !== now[id]);
+};
 
 /**
  * The draft as set-outputs settings, or the reason it can't be sent. Only the number format is
@@ -34,7 +46,7 @@ export function settingsOf(d: HyperHdrDraft, enabled: boolean): HyperHdrOutputSe
   const priority = d.priority.trim();
   if (!/^\d+$/.test(port)) return 'The port must be a number, 19400 by default.';
   if (!/^\d+$/.test(priority)) return 'The priority must be a number from 50 to 250.';
-  return { enabled, host: d.host.trim(), port: +port, priority: +priority };
+  return { enabled, host: hostOf(d.host), port: +port, priority: +priority };
 }
 
 /** The outputs in effect with one part replaced, as set-outputs takes them. */

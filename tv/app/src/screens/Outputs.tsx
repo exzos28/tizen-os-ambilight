@@ -13,7 +13,7 @@ import type { ServiceLink } from '../data';
 import { EDGE_LEFT, type FocusGrid, step } from '../focus';
 import { controllerRow, controllerTitle, fps } from '../status';
 import {
-  type EditEnd, Field, type FieldId, type HyperHdrDraft, connectionLine, draftDirty, draftOf, outputsWith, settingsOf,
+  type EditEnd, Field, type FieldId, type HyperHdrDraft, connectionLine, draftDirty, draftOf, fieldOf, outputsWith, settingsOf,
   useLastReply,
 } from './hyperhdr';
 import { Setup } from './Setup';
@@ -287,7 +287,7 @@ export function Outputs(p: ScreenProps) {
                 hint={it.hint}
                 numeric={it.numeric}
                 value={shown?.[it.id] ?? ''}
-                pending={!!(shown && saved && shown[it.id].trim() !== draftOf(saved)[it.id])}
+                pending={!!(shown && saved && fieldOf(shown, it.id) !== draftOf(saved)[it.id])}
                 focused={f(`hdr-${it.id}`)}
                 editing={editing?.id === it.id}
                 onInput={(v) => setDraft({ ...(draft ?? shown!), [it.id]: v })}

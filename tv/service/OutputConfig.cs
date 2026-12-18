@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Text;
 using System.Text.Json;
 using static System.FormattableString;
 
@@ -162,7 +163,12 @@ namespace Service
                     bool hostOk = false;
                     if (!hyper.TryGetProperty("host", out var host)) errors.Add("hyperhdr.host is missing");
                     else if (host.ValueKind != JsonValueKind.String) errors.Add("hyperhdr.host must be a string");
-                    else { s.Host = host.GetString().Trim(); hostOk = true; }
+                    else
+                    {
+                        s.Host = HyperHdrSettings.CleanHost(host.GetString(), out string problem);
+                        if (problem != null) errors.Add(problem);
+                        else hostOk = true;
+                    }
                     s.Port = StrictInt(hyper, "port", null, 1, 65535, errors);
                     s.Priority = StrictInt(hyper, "priority", s.Priority, HyperHdrProtocol.MinPriority, HyperHdrProtocol.MaxPriority, errors);
                     if (imageSizeOf != null)
@@ -289,6 +295,31 @@ namespace Service
             other != null && Enabled == other.Enabled && Host == other.Host && Port == other.Port
             && Priority == other.Priority && ImageWidth == other.ImageWidth && ImageHeight == other.ImageHeight;
 
+        // What on-screen keyboards type in place of the dot: "," and the Arabic comma "،" (a TV
+        // keyboard put one into "192،168.50.184"), the Arabic decimal separator, the ideographic
+        // and the full-width stops. The launcher's hostOf (tv/app/src/screens/hyperhdr.tsx) reads
+        // the same ones.
+        private const string DotLookalikes = ",\u060C\u066B\u3002\uFF0E\uFF61";
+
+        // The host as typed: trimmed, with DotLookalikes read as ".". problem is set, naming the
+        // character, if what's left has one that can't be in an IP address or a host name (only
+        // ASCII letters, digits, ".", "-", "_" and the ":" of IPv6 can).
+        internal static string CleanHost(string typed, out string problem)
+        {
+            problem = null;
+            var host = new StringBuilder(typed.Length);
+            foreach (char typedChar in typed.Trim())
+            {
+                char c = DotLookalikes.IndexOf(typedChar) >= 0 ? '.' : typedChar;
+                bool ok = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')
+                    || c == '.' || c == '-' || c == '_' || c == ':';
+                if (!ok && problem == null)
+                    problem = $"hyperhdr.host has \"{c}\" (U+{(int)c:X4}), which can't be in an IP address or host name";
+                host.Append(c);
+            }
+            return host.ToString();
+        }
+
         // Lenient parse of res/ambilight.json's hyperhdr section. The problems that affect the
         // image size also go to imageSizeWarnings (see OutputConfig.LoadEffective).
         internal static HyperHdrSettings Parse(JsonElement obj, List<string> warnings, List<string> imageSizeWarnings)
@@ -306,7 +337,11 @@ namespace Service
 
             if (obj.TryGetProperty("host", out var host))
             {
-                if (host.ValueKind == JsonValueKind.String) s.Host = host.GetString().Trim();
+                if (host.ValueKind == JsonValueKind.String)
+                {
+                    s.Host = CleanHost(host.GetString(), out string problem);
+                    if (problem != null) { warnings.Add(problem); valid = false; }
+                }
                 else { warnings.Add("hyperhdr.host must be a string"); valid = false; }
             }
             s.Port        = OutputConfig.GetInt(obj, "port",        s.Port,        1, 65535, "hyperhdr", warnings, ref valid);
