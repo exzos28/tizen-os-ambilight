@@ -52,7 +52,9 @@ The app installs on Tizen 5.5 and later (2020+ TVs). Capture also needs the pict
 | Model | Year | Tizen | Status |
 |---|---|---|---|
 | S95H · S90H · S85H | 2026 | 9.0 – 10.0 | ✅ Confirmed support [#36](https://github.com/exzos28/tizen-os-ambilight/issues/36) [#35](https://github.com/exzos28/tizen-os-ambilight/issues/35) [#56](https://github.com/exzos28/tizen-os-ambilight/issues/56) |
+| M60H | 2026 | — | ⏳ Waiting for verification [#60](https://github.com/exzos28/tizen-os-ambilight/issues/60) |
 | QN90D · QN92D · Q70D · Q60D · S85D · DU8070² | 2024 | 8.0 – 9.0 | ✅ Confirmed support [#46](https://github.com/exzos28/tizen-os-ambilight/issues/46) [#78](https://github.com/exzos28/tizen-os-ambilight/issues/78) [#82](https://github.com/exzos28/tizen-os-ambilight/issues/82) |
+| DU7175 | 2024 | — | ⏳ Waiting for verification [#67](https://github.com/exzos28/tizen-os-ambilight/issues/67) |
 | S90C | 2023 | 7.0 | ✅ Confirmed support [#15](https://github.com/exzos28/tizen-os-ambilight/issues/15) |
 | S95B | 2022 | 6.5 | ✅ Confirmed support [#14](https://github.com/exzos28/tizen-os-ambilight/issues/14) |
 | Q8FA | — | — | ✅ Confirmed support [#63](https://github.com/exzos28/tizen-os-ambilight/issues/63) |
@@ -60,7 +62,7 @@ The app installs on Tizen 5.5 and later (2020+ TVs). Capture also needs the pict
 | AU7002 · Q60A | 2021 | 6.0 | ✅ Confirmed support¹ [#61](https://github.com/exzos28/tizen-os-ambilight/issues/61) [#57](https://github.com/exzos28/tizen-os-ambilight/issues/57) |
 | AU9000 · AU7600 | 2021 | 6.0 | ⏳ Waiting for verification [#54](https://github.com/exzos28/tizen-os-ambilight/issues/54) [#45](https://github.com/exzos28/tizen-os-ambilight/issues/45) |
 | Q80T · TU8079 | 2020 | 5.5 | ✅ Confirmed support¹ [#62](https://github.com/exzos28/tizen-os-ambilight/issues/62) [#37](https://github.com/exzos28/tizen-os-ambilight/issues/37) |
-| Q90T | 2020 | 5.5 | ⏳ Waiting for verification [#38](https://github.com/exzos28/tizen-os-ambilight/issues/38) |
+| Q90T · TU8500 | 2020 | 5.5 | ⏳ Waiting for verification [#38](https://github.com/exzos28/tizen-os-ambilight/issues/38) [#80](https://github.com/exzos28/tizen-os-ambilight/issues/80) |
 | Q6F | — | — | ⏳ Waiting for verification [#2](https://github.com/exzos28/tizen-os-ambilight/issues/2) |
 
 ¹ Since [v1.5.0](https://github.com/exzos28/tizen-os-ambilight/releases/tag/v1.5.0), installed with a Partner certificate. The app reads the video itself on these TVs, so menus, this app and protected video (Netflix, HDMI with HDCP) stay dark.
