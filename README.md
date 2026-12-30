@@ -52,7 +52,7 @@ The app installs on Tizen 5.5 and later (2020+ TVs). Capture also needs the pict
 | Model | Year | Tizen | Status |
 |---|---|---|---|
 | S95H · S90H · S85H | 2026 | 9.0 – 10.0 | ✅ Confirmed support [#36](https://github.com/exzos28/tizen-os-ambilight/issues/36) [#35](https://github.com/exzos28/tizen-os-ambilight/issues/35) [#56](https://github.com/exzos28/tizen-os-ambilight/issues/56) |
-| QN90D · QN92D · Q70D · Q60D · S85D · DU8070 | 2024 | 8.0 – 9.0 | ✅ Confirmed support [#46](https://github.com/exzos28/tizen-os-ambilight/issues/46) [#78](https://github.com/exzos28/tizen-os-ambilight/issues/78) [#82](https://github.com/exzos28/tizen-os-ambilight/issues/82) |
+| QN90D · QN92D · Q70D · Q60D · S85D · DU8070² | 2024 | 8.0 – 9.0 | ✅ Confirmed support [#46](https://github.com/exzos28/tizen-os-ambilight/issues/46) [#78](https://github.com/exzos28/tizen-os-ambilight/issues/78) [#82](https://github.com/exzos28/tizen-os-ambilight/issues/82) |
 | S90C | 2023 | 7.0 | ✅ Confirmed support [#15](https://github.com/exzos28/tizen-os-ambilight/issues/15) |
 | S95B | 2022 | 6.5 | ✅ Confirmed support [#14](https://github.com/exzos28/tizen-os-ambilight/issues/14) |
 | Q8FA | — | — | ✅ Confirmed support [#63](https://github.com/exzos28/tizen-os-ambilight/issues/63) |
@@ -64,6 +64,8 @@ The app installs on Tizen 5.5 and later (2020+ TVs). Capture also needs the pict
 | Q6F | — | — | ⏳ Waiting for verification [#2](https://github.com/exzos28/tizen-os-ambilight/issues/2) |
 
 ¹ Since [v1.5.0](https://github.com/exzos28/tizen-os-ambilight/releases/tag/v1.5.0), installed with a Partner certificate. The app reads the video itself on these TVs, so menus, this app and protected video (Netflix, HDMI with HDCP) stay dark.
+
+² Works with *Diagnostics* → *Capture timing* set to 35 ms; at the default 20 ms single LEDs jump on a still picture.
 
 [Install the app](#install-the-tv-app) — its home screen tells you whether your TV works. [Report it](docs/CONTRIBUTING.md) either way.
 
