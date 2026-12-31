@@ -4,6 +4,7 @@
 #include "PowerLimit.h"
 #include "DataPin.h"
 #include "Config.h"
+#include "Schedule.h"
 #include "RemoteLogger.h"
 
 CRGB LEDController::_leds[MAX_LEDS];
@@ -107,7 +108,7 @@ void LEDController::setColors(const CRGB* colors, uint16_t count) {
 
 LightOutput::Source LEDController::source() const {
     auto& cfg = Config::instance();
-    return LightOutput::source(cfg.power, cfg.ledMode, _identifyActive, previewActive());
+    return LightOutput::source(Schedule::instance().lightingOn(), cfg.ledMode, _identifyActive, previewActive());
 }
 
 bool LEDController::redrawsNow() {
@@ -124,10 +125,10 @@ uint16_t LEDController::layoutTotal() {
 void LEDController::repaint() {
     auto& cfg = Config::instance();
 
-    // Frames aren't applied in this state (lighting off, plain mode, preview), so the
-    // target is stale: drop it, or turning dynamic output back on would fade in an old
-    // frame. The strip then stays dark until a fresh frame arrives.
-    if (!LightOutput::acceptsFrames(cfg.power, cfg.ledMode, previewActive()))
+    // Frames aren't applied in this state (lighting off, outside the allowed hours, plain
+    // mode, preview), so the target is stale: drop it, or turning dynamic output back on would
+    // fade in an old frame. The strip then stays dark until a fresh frame arrives.
+    if (!LightOutput::acceptsFrames(Schedule::instance().lightingOn(), cfg.ledMode, previewActive()))
         fill_solid(_target, MAX_LEDS, CRGB::Black);
 
     if (!redrawsNow()) return;   // identify: finishIdentify() repaints when the blink ends

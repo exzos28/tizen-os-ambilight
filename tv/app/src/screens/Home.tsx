@@ -178,6 +178,7 @@ export function Home(p: Props) {
   const lightingText = !cfgs.length ? 'No controller found'
     : !canControl ? 'Waiting for the strip'
       : !on ? 'The strip is dark'
+        : usable.every((c) => !c.config!.power || c.metrics?.schedule_dark) ? 'Dark: outside the allowed hours'
         : lead.led_mode === LedMode.plain ? 'Showing a static color'
           : capture && !capturing ? 'No picture to follow' : 'Following the picture';
   const modeText = !lead ? '—' : mixed((c) => c.led_mode) ? 'Mixed' : following ? 'Follow the picture' : 'Static color';

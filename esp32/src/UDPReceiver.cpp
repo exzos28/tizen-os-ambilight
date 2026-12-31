@@ -1,6 +1,7 @@
 #include "UDPReceiver.h"
 #include <stdarg.h>
 #include "Config.h"
+#include "Schedule.h"
 #include "LEDController.h"
 #include "LightOutput.h"
 #include "RemoteLogger.h"
@@ -69,9 +70,10 @@ void UDPReceiver::handle() {
     // preview is active.
     auto& cfg     = Config::instance();
     bool  preview = LEDController::instance().previewActive();
-    if (!LightOutput::acceptsFrames(cfg.power, cfg.ledMode, preview)) {
-        logThrottled("[UDP] Frames from %s ignored (power=%d mode=%d preview=%d)\n",
-                     remote.toString().c_str(), cfg.power ? 1 : 0, cfg.ledMode, preview ? 1 : 0);
+    bool  on      = Schedule::instance().lightingOn();
+    if (!LightOutput::acceptsFrames(on, cfg.ledMode, preview)) {
+        logThrottled("[UDP] Frames from %s ignored (lighting=%d mode=%d preview=%d)\n",
+                     remote.toString().c_str(), on ? 1 : 0, cfg.ledMode, preview ? 1 : 0);
         return;
     }
 

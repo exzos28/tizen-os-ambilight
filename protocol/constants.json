@@ -60,6 +60,7 @@
       "saveMode": { "value": "/save/mode", "description": "POST SaveModeRequest." },
       "saveNetwork": { "value": "/save/network", "description": "POST SaveNetworkRequest; restarts the device." },
       "savePower": { "value": "/save/power", "description": "POST SavePowerRequest." },
+      "saveSchedule": { "value": "/save/schedule", "description": "POST SaveScheduleRequest." },
       "identify": { "value": "/identify", "description": "POST, no body: blink the strip white, then restore; not saved." },
       "restart": { "value": "/restart", "description": "POST, no body: reply, then restart." }
     }

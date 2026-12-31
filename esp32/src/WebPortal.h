@@ -33,6 +33,7 @@ private:
     void handlePreviewCalibration();// Temporary LED preview (does not save)
     void handleSaveMode();          // Switch plain/dynamic mode
     void handleSavePower();         // Lighting on/off
+    void handleSaveSchedule();      // Allowed hours + time zone
     void handleIdentify();          // Blink the strip white (not saved)
     void handleRestart();           // Reply, then restart
 };

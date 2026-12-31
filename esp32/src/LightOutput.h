@@ -10,7 +10,7 @@ namespace LightOutput {
 enum class Source : uint8_t {
     Identify,   // POST /identify blink; runs even with the lighting off
     Preview,    // calibration preview; runs even with the lighting off
-    Dark,       // lighting off (power = false): dark in both modes
+    Dark,       // lighting off (switched off, or outside the allowed hours): dark in both modes
     Plain,      // ledMode LED_MODE_PLAIN: static color
     Dynamic,    // ledMode LED_MODE_DYNAMIC: UDP frames
 };

@@ -11,6 +11,7 @@ import type {
   SaveModeRequest,
   SaveNetworkRequest,
   SavePowerRequest,
+  SaveScheduleRequest,
 } from './generated/types.ts'
 
 export interface Esp32ClientOptions {
@@ -60,6 +61,8 @@ export interface Esp32Client {
   saveNetwork(body: SaveNetworkRequest): Promise<Esp32Message>
   /** Turns the lighting on or off (saved). */
   savePower(body: SavePowerRequest): Promise<Esp32Message>
+  /** Saves the allowed hours and their time zone; applied without a restart. */
+  saveSchedule(body: SaveScheduleRequest): Promise<Esp32Message>
   /** Blinks the strip white a few times, then restores it. */
   identify(): Promise<Esp32Message>
   /** Restarts the device after replying. */
@@ -130,6 +133,7 @@ export function createEsp32Client(baseUrl: string, options: Esp32ClientOptions =
     saveMode: (body) => post(paths.saveMode, body),
     saveNetwork: (body) => post(paths.saveNetwork, body),
     savePower: (body) => post(paths.savePower, body),
+    saveSchedule: (body) => post(paths.saveSchedule, body),
     identify: () => post(paths.identify),
     restart: () => post(paths.restart),
   }

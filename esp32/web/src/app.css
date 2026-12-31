@@ -172,6 +172,36 @@ strong.em { color: var(--ui-text); font-weight: 600; }
 
 .brightness { gap: 6px; }
 
+.schedule-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  width: 100%;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--ui-radius-control);
+  background: none;
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.schedule-btn:focus-visible { outline: var(--ui-focus-width) solid var(--ui-focus-color); outline-offset: 4px; }
+.schedule-btn:disabled { cursor: default; opacity: 0.5; }
+/* iOS only: its native time field ignores box-sizing and min-height, so width: 100% plus the
+   padding pushed the boxes out of the card. The time is centered there, no padding needed. */
+@supports (-webkit-touch-callout: none) {
+  .schedule .input[type="time"] {
+    -webkit-appearance: none;
+    appearance: none;
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    padding: 0;
+  }
+}
+
 .options { display: flex; flex-direction: column; gap: var(--ui-gap-s); }
 .option { display: block; }
 .option .ui-icon { flex-shrink: 0; }

@@ -8,6 +8,7 @@
 #include "WebPortal.h"
 #include "UDPReceiver.h"
 #include "DiscoveryResponder.h"
+#include "Schedule.h"
 #include "generated/ProtocolLimits.h"
 
 // GPIO 0 — BOOT button (active LOW, internal pull-up).
@@ -63,19 +64,23 @@ void setup() {
     // 4. Telnet remote log.
     RemoteLogger::instance().begin();
 
-    // 5. LED strip. repaint() applies the power/mode rules: the static color in plain mode,
+    // 5. Allowed hours: asks for the time if the schedule is on. Until it is known the strip
+    // works as usual.
+    Schedule::instance().begin();
+
+    // 6. LED strip. repaint() applies the power/mode rules: the static color in plain mode,
     // dark with the lighting off and in dynamic mode until the first frame arrives.
     auto& leds = LEDController::instance();
     leds.begin(cfg.numLeds, cfg.brightness, cfg.dataPin);
     leds.repaint();
 
-    // 6. Web configuration portal.
+    // 7. Web configuration portal.
     WebPortal::instance().begin();
 
-    // 7. UDP receiver for ambilight frames.
+    // 8. UDP receiver for ambilight frames.
     UDPReceiver::instance().begin();
 
-    // 8. Discovery responder — lets the TV find this ESP32 automatically.
+    // 9. Discovery responder — lets the TV find this ESP32 automatically.
     DiscoveryResponder::instance().begin();
 
     Log.printf("[Boot] Ready — http://%s\n", net.ipAddress().c_str());
@@ -100,6 +105,7 @@ void loop() {
     OTAManager::instance().handle();
     RemoteLogger::instance().handle();
     WebPortal::instance().handle();
+    Schedule::instance().handle();
     UDPReceiver::instance().handle();
     DiscoveryResponder::instance().handle();
     LEDController::instance().update();

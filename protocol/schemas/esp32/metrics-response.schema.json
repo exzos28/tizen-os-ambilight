@@ -40,6 +40,17 @@
       "minimum": 0,
       "maximum": 255,
       "description": "Station link state (arduino-esp32 wl_status_t): 3 = connected, 5 = connection lost, 6 = disconnected. Missing on older firmware."
+    },
+    "schedule_dark": {
+      "type": "boolean",
+      "description": "The lighting is on (`power`), but the strip is dark now because the time is outside the allowed hours (`schedule`). Missing on older firmware."
+    },
+    "local_minute": {
+      "type": "integer",
+      "minimum": -1,
+      "maximum": 1439,
+      "x-unit": "min",
+      "description": "The controller's local time as minutes since midnight; -1 while the schedule is off or the time isn't known yet (then the strip works as usual). Missing on older firmware."
     }
   }
 }

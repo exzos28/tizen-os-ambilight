@@ -62,7 +62,8 @@ export interface CalibrationRequest {
 
 /**
  * GET /config — every setting (passwords are never returned) plus `max_leds`. `data_pin` is
- * missing from firmware before 1.5.0 (the strip was always on GPIO 23).
+ * missing from firmware before 1.5.0 (the strip was always on GPIO 23), `schedule`,
+ * `schedule_from`, `schedule_to` and `time_zone` from firmware without allowed hours.
  */
 export interface Esp32Config {
   /**
@@ -250,6 +251,43 @@ export interface Esp32Config {
    * @default 23
    */
   data_pin?: DataPin
+  /**
+   * Allowed hours on: the strip stays dark in both modes outside `schedule_from`–`schedule_to`, as
+   * with `power` false. Inside them nothing is switched on by itself. While the time isn't known
+   * (no internet access) the strip works as usual. Needs `time_zone`.
+   *
+   * @default false
+   */
+  schedule?: boolean
+  /**
+   * Start of the allowed hours, minutes since local midnight.
+   *
+   * @minimum 0
+   * @maximum 1439
+   * @default 1020
+   * @unit min
+   */
+  schedule_from?: number
+  /**
+   * End of the allowed hours (not included), minutes since local midnight. Before `schedule_from`:
+   * they run past midnight. Equal to it: the whole day.
+   *
+   * @minimum 0
+   * @maximum 1439
+   * @default 1380
+   * @unit min
+   */
+  schedule_to?: number
+  /**
+   * Time zone of the allowed hours as a POSIX TZ string with its daylight saving rule, e.g.
+   * `CET-1CEST,M3.5.0,M10.5.0/3` or `<+03>-3`. Empty: not set. `timeZones` in
+   * `@ambilight/protocol` has a list to pick from.
+   *
+   * @maxLength 63
+   * @default ""
+   * @pattern ^$|^([A-Za-z]{3,}|<[A-Za-z0-9+-]{3,}>)[+-]?[0-9][A-Za-z0-9<>+,./:-]*$
+   */
+  time_zone?: string
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -348,6 +386,20 @@ export interface Esp32Metrics {
    * @maximum 255
    */
   wifi_status?: number
+  /**
+   * The lighting is on (`power`), but the strip is dark now because the time is outside the
+   * allowed hours (`schedule`). Missing on older firmware.
+   */
+  schedule_dark?: boolean
+  /**
+   * The controller's local time as minutes since midnight; -1 while the schedule is off or the
+   * time isn't known yet (then the strip works as usual). Missing on older firmware.
+   *
+   * @minimum -1
+   * @maximum 1439
+   * @unit min
+   */
+  local_minute?: number
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -544,6 +596,49 @@ export interface SavePowerRequest {
    * /config `power`).
    */
   power: 0 | 1
+}
+
+// ------------------------------------------------------------------------------------------------
+// esp32/save-schedule-request.schema.json
+
+/**
+ * POST /save/schedule body (application/x-www-form-urlencoded; shown here as the values before
+ * encoding). Omitted fields keep their value. An invalid value, or turning the schedule on without
+ * a time zone, is rejected with HTTP 400 and nothing is saved. Applied without a restart. Replies
+ * with Esp32Message.
+ */
+export interface SaveScheduleRequest {
+  /** 1 = the strip lights only in the allowed hours, 0 = always (GET /config `schedule`). */
+  schedule?: 0 | 1
+  /**
+   * Start of the allowed hours, minutes since local midnight.
+   *
+   * @minimum 0
+   * @maximum 1439
+   * @default 1020
+   * @unit min
+   */
+  schedule_from?: number
+  /**
+   * End of the allowed hours (not included), minutes since local midnight. Before `schedule_from`:
+   * they run past midnight. Equal to it: the whole day.
+   *
+   * @minimum 0
+   * @maximum 1439
+   * @default 1380
+   * @unit min
+   */
+  schedule_to?: number
+  /**
+   * Time zone of the allowed hours as a POSIX TZ string with its daylight saving rule, e.g.
+   * `CET-1CEST,M3.5.0,M10.5.0/3` or `<+03>-3`. Empty: not set. `timeZones` in
+   * `@ambilight/protocol` has a list to pick from.
+   *
+   * @maxLength 63
+   * @default ""
+   * @pattern ^$|^([A-Za-z]{3,}|<[A-Za-z0-9+-]{3,}>)[+-]?[0-9][A-Za-z0-9<>+,./:-]*$
+   */
+  time_zone?: string
 }
 
 // ------------------------------------------------------------------------------------------------

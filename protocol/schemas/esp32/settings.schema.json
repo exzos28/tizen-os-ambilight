@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://raw.githubusercontent.com/exzos28/tizen-os-ambilight/main/protocol/schemas/esp32/settings.schema.json",
-  "description": "Every ESP32 setting, stored in the NVS namespace `ambilight`. Definitions only: GET /config and the POST /save/* bodies reference them. `default` is the value of a fresh (or factory-reset) device; `minimum`/`maximum` is the valid range — out-of-range values sent to the device are clamped, except `ip_octet`.",
+  "description": "Every ESP32 setting, stored in the NVS namespace `ambilight`. Definitions only: GET /config and the POST /save/* bodies reference them. `default` is the value of a fresh (or factory-reset) device; `minimum`/`maximum` is the valid range — out-of-range values sent to the device are clamped, except those the endpoint rejects (`ip_octet`, `data_pin` and the schedule).",
   "$defs": {
     "wifi_ssid": {
       "type": "string",
@@ -203,6 +203,34 @@
         { "const": 32, "title": "gpio32" },
         { "const": 33, "title": "gpio33" }
       ]
+    },
+    "schedule": {
+      "type": "boolean",
+      "default": false,
+      "description": "Allowed hours on: the strip stays dark in both modes outside `schedule_from`–`schedule_to`, as with `power` false. Inside them nothing is switched on by itself. While the time isn't known (no internet access) the strip works as usual. Needs `time_zone`."
+    },
+    "schedule_from": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 1439,
+      "default": 1020,
+      "x-unit": "min",
+      "description": "Start of the allowed hours, minutes since local midnight."
+    },
+    "schedule_to": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 1439,
+      "default": 1380,
+      "x-unit": "min",
+      "description": "End of the allowed hours (not included), minutes since local midnight. Before `schedule_from`: they run past midnight. Equal to it: the whole day."
+    },
+    "time_zone": {
+      "type": "string",
+      "default": "",
+      "maxLength": 63,
+      "pattern": "^$|^([A-Za-z]{3,}|<[A-Za-z0-9+-]{3,}>)[+-]?[0-9][A-Za-z0-9<>+,./:-]*$",
+      "description": "Time zone of the allowed hours as a POSIX TZ string with its daylight saving rule, e.g. `CET-1CEST,M3.5.0,M10.5.0/3` or `<+03>-3`. Empty: not set. `timeZones` in `@ambilight/protocol` has a list to pick from."
     }
   }
 }

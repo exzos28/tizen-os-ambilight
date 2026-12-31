@@ -121,6 +121,7 @@ export function controllerRow(c: Controller, title: string, status: ServiceStatu
   if (unreachable(c)) return { title, detail, value: 'Not answering', tone: 'warn' };
   if (!c.config) return { title, detail, value: 'Connecting', tone: 'off' };
   if (!c.config.power) return { title, detail, value: 'Off', tone: 'off' };
+  if (c.metrics?.schedule_dark) return { title, detail: `${detail} · outside the allowed hours`, value: 'Dark', tone: 'off' };
   if (c.config.led_mode === LedMode.plain) return { title, detail, value: 'Static color', tone: 'ok' };
 
   const capturing = status != null && live(status.capture);

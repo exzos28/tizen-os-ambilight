@@ -88,6 +88,8 @@ export const constants = {
     saveNetwork: '/save/network',
     /** POST SavePowerRequest. */
     savePower: '/save/power',
+    /** POST SaveScheduleRequest. */
+    saveSchedule: '/save/schedule',
     /** POST, no body: blink the strip white, then restore; not saved. */
     identify: '/identify',
     /** POST, no body: reply, then restart. */

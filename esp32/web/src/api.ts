@@ -4,7 +4,7 @@ import { createMockClient, mockScenario } from './mock'
 // The web app is served by the controller itself, so the API is on the page's own origin.
 //
 // Mock controller (src/mock.ts) for development and screenshots: only in `vite` (dev) and
-// `vite build --mode mock`, chosen with ?mock=ok|ap|noframes|limited|offline. In the flash
+// `vite build --mode mock`, chosen with ?mock=ok|ap|noframes|limited|schedule|notime|offline. In the flash
 // build both conditions are the constants `false` and `"production" === "mock"`, so the branch
 // and the whole mock module are dropped from the bundle.
 const scenario = import.meta.env.DEV || import.meta.env.MODE === 'mock'

@@ -30,7 +30,7 @@ export function findProblems(cfg: Esp32Config | null, m: Esp32Metrics | null, of
   }
   if (!cfg || !m) return []
   const out: Problem[] = []
-  const following = cfg.power && cfg.led_mode === LedMode.dynamic
+  const following = cfg.power && !m.schedule_dark && cfg.led_mode === LedMode.dynamic
   const never = m.last_frame_ms < 0
   if (following && (never ? m.uptime_s * 1000 > NO_FRAMES_MS : m.last_frame_ms > NO_FRAMES_MS)) {
     out.push({
@@ -57,6 +57,7 @@ export function summary(cfg: Esp32Config | null, m: Esp32Metrics | null, list: P
   if (!cfg) return { tone: 'off', text: 'Connecting…' }
   if (list.length) return { tone: 'warn', text: 'Needs attention' }
   if (!cfg.power) return { tone: 'off', text: 'Lighting off' }
+  if (m?.schedule_dark) return { tone: 'off', text: 'Dark by schedule' }
   if (cfg.led_mode === LedMode.dynamic && !receiving(m)) return { tone: 'off', text: 'Waiting for the TV' }
   return { tone: 'ok', text: 'Everything works' }
 }
