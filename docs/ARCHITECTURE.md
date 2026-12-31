@@ -678,7 +678,7 @@ Otherwise a bottom tab bar with four tabs (the URL hash keeps the tab: `#home`, 
 
 | Tab | What | Requests |
 |---|---|---|
-| Home | Problem banner (no frames for 30 s while following the picture, power limit dimming, controller not answering); *Lighting* switch; *Brightness*; *Mode*: Follow the picture / Static color with the TV's six swatches and a custom color; live status: receiving from the TV (`last_frame_ms` < 2 s) with frames and age, estimated strip power, Wi-Fi signal | `POST /save/power`, `/save/leds` (brightness, color; 300 ms after the last change), `/save/mode`; `GET /metrics` every 2 s while the page is visible, `GET /status` every 10 s |
+| Home | Problem banner (no frames for 30 s while following the picture, power limit dimming, controller not answering); *Lighting* switch; *Brightness*; *Mode*: Follow the picture / Static color with the TV's six swatches and a custom color; live status: receiving from the TV (`last_frame_ms` < 2 s) with frames and age, estimated strip power, Wi-Fi signal, whether the schedule keeps the strip dark; *Allowed hours*: on/off, from, to, time zone (the browser's is suggested) | `POST /save/power`, `/save/schedule`, `/save/leds` (brightness, color; 300 ms after the last change), `/save/mode`; `GET /metrics` every 2 s while the page is visible, `GET /status` every 10 s |
 | Picture | Gamma, saturation, white balance R/G/B, *Reset color to defaults*; power limit and one LED's power, power used now | `POST /save/leds` |
 | Layout | Strip diagram (corners: start, sides: direction, colored as the preview lights them), LEDs per side, *Light up the strip*, *Save layout* | `POST /preview/calibration` 400 ms after each change, `POST /save/calibration` on save |
 | Device | Firmware, uptime, memory, Wi-Fi; *Blink to identify*; *Restart* (after a confirmation); Wi-Fi, fixed address, OTA name and password, the strip's data pin | `POST /identify`, `/restart`, `/save/network` |
@@ -696,6 +696,12 @@ The firmware uses the `min_spiffs.csv` partition table: two 1.875 MB OTA app slo
 
 ### Other
 
+- **Allowed hours** (`Schedule`, window and time zone check in the host-tested
+  `ScheduleWindow.h`): off by default. The time comes from `pool.ntp.org` /
+  `time.google.com` over SNTP, asked for only while the schedule is on. Checked once a second;
+  while the time isn't known (no internet access) the strip works as usual. After a restart
+  the strip follows the picture for the moment until the first answer. `GET /metrics` says
+  whether the schedule keeps the strip dark (`schedule_dark`).
 - **OTA** (`OTAManager`): standard Arduino OTA; hostname and password from settings
   (default password `123456`).
 - **Remote logger** (`RemoteLogger`): mirrors all log output to Serial and to one Telnet
@@ -758,3 +764,6 @@ Stored in the `ambilight` NVS namespace, editable in the web UI (`esp32/src/Conf
 | `powerLimitW` | `power_limit_w` | 0 | Max estimated strip power in W; 0 = no limit (0–2000) |
 | `pixelWatts` | `pixel_watts` | 0.72 | Power of one LED pixel at full white, W (0.05–5) |
 | `dataPin` | `data_pin` | 23 | GPIO of the strip data line (output pins only: 2, 4, 5, 13–19, 21–23, 25–27, 32, 33). Saved with `POST /save/network`, applied after the restart |
+| `schedule` | `schedule` | false | Allowed hours on (`POST /save/schedule`): outside `schedule_from`–`schedule_to` the strip is dark as with the lighting off, inside them nothing is switched on by itself. Needs `time_zone` |
+| `scheduleFrom` / `scheduleTo` | `schedule_from` / `schedule_to` | 1020 / 1380 | Start and end (not included) of the allowed hours, minutes since local midnight (0–1439). `to` before `from` runs past midnight, equal is the whole day |
+| `timeZone` | `time_zone` | empty | POSIX TZ string with the daylight saving rule, e.g. `CET-1CEST,M3.5.0,M10.5.0/3`; empty = not set |

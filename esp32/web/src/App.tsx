@@ -157,6 +157,11 @@ export function App() {
       patch({ led_mode: mode })
       track(esp.saveMode({ led_mode: mode })).catch(failed)
     },
+    saveSchedule(body) {
+      const { schedule, ...rest } = body
+      patch(schedule === undefined ? rest : { ...rest, schedule: schedule === 1 })
+      track(esp.saveSchedule(body)).catch(failed)
+    },
     setColor(color, delayMs = 0) {
       ctl.saveLeds({ color }, delayMs)
       if (cfg?.led_mode !== LedMode.plain) ctl.setMode(LedMode.plain)

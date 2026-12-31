@@ -6,8 +6,9 @@ import {
   Button, Card, CircleIcon, ColorSwatches, Option, ProblemBanner, SWATCHES, ScreenIcon, SliderBar, StatusLine, StatusList, Switch,
 } from '@ambilight/ui'
 import { RangeInput } from '../components/controls'
+import { ScheduleCard } from '../components/ScheduleCard'
 import type { Ctl } from '../ctl'
-import { ago, byteOf, pctOf, signal, watts } from '../format'
+import { ago, byteOf, clock, pctOf, signal, watts } from '../format'
 import { type Problem, receiving } from '../problems'
 
 export function Home({ ctl }: { ctl: Ctl }) {
@@ -17,13 +18,16 @@ export function Home({ ctl }: { ctl: Ctl }) {
   const on = !!cfg?.power
   const follow = cfg?.led_mode === LedMode.dynamic
   const live = receiving(m)
+  const scheduled = !!m?.schedule_dark
   const pct = cfg ? pctOf(cfg.brightness) : 0
 
   const lightingText = !cfg ? 'Waiting for the controller'
     : !on ? 'The strip is dark'
+      : scheduled ? `Dark until ${clock(cfg.schedule_from ?? 0)}, outside the allowed hours`
       : !follow ? 'Showing a static color'
         : live ? 'Following the picture' : 'Waiting for the picture'
 
+  const wanted = on && follow && !scheduled
   const custom = !!cfg && !SWATCHES.some((s) => s.color === cfg.color.toLowerCase())
 
   return (
@@ -79,16 +83,22 @@ export function Home({ ctl }: { ctl: Ctl }) {
         <p class="ui-muted">{!cfg ? '' : follow ? 'A color stays on the strip without the TV.' : `Static color ${cfg.color}${custom ? ' (custom)' : ''}.`}</p>
       </Card>
 
+      <ScheduleCard ctl={ctl} />
+
       <Card title="Status">
         <StatusList>
+          {scheduled && cfg && (
+            <StatusLine tone="off" title="Strip dark by the schedule"
+              detail={`Allowed ${clock(cfg.schedule_from ?? 0)}–${clock(cfg.schedule_to ?? 0)}`} value={m!.local_minute! >= 0 ? clock(m!.local_minute!) : '—'} />
+          )}
           {!m ? (
             <StatusLine tone="off" title="TV picture" detail={offline ? 'The controller does not answer' : 'Asking the controller…'} value="—" />
           ) : live ? (
             <StatusLine tone="ok" title="Receiving from the TV" detail={`${m.frames_rx.toLocaleString('en')} frames · last ${ago(m.last_frame_ms)}`} value="Live" />
           ) : (
-            <StatusLine tone={on && follow ? 'warn' : 'off'} title="No frames from the TV"
+            <StatusLine tone={wanted ? 'warn' : 'off'} title="No frames from the TV"
               detail={m.last_frame_ms < 0 ? 'None since the controller started' : `${m.frames_rx.toLocaleString('en')} frames · last ${ago(m.last_frame_ms)}`}
-              value={on && follow ? 'Missing' : 'Not needed'} />
+              value={wanted ? 'Missing' : 'Not needed'} />
           )}
           {m && cfg && <PowerLine ctl={ctl} />}
           {status && (

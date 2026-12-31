@@ -1,4 +1,4 @@
-import type { Esp32Config, Esp32Metrics, Esp32Status, LedMode, SaveLedsRequest } from '@ambilight/protocol'
+import type { Esp32Config, Esp32Metrics, Esp32Status, LedMode, SaveLedsRequest, SaveScheduleRequest } from '@ambilight/protocol'
 import type { TabId } from './components/chrome'
 import type { Problem } from './problems'
 
@@ -13,6 +13,8 @@ export interface Ctl {
   /** Applies at once on screen, sent `delayMs` after the last change (fields merged). */
   saveLeds(body: SaveLedsRequest, delayMs?: number): void
   setPower(on: boolean): void
+  /** Allowed hours: saved at once, only the given fields. */
+  saveSchedule(body: SaveScheduleRequest): void
   setMode(mode: LedMode): void
   /** A static color: saves it and switches to static color mode. */
   setColor(color: string, delayMs?: number): void

@@ -129,6 +129,9 @@ await esp.saveMode({ led_mode: LedMode.dynamic })
   *Everyday* = the defaults, *Music*, *Games*: `smoothing_ms` and `saturation`, sent in one
   `saveLeds`) and which one a config matches (`presetTolerance`), or `'custom'` (also for
   firmware without `smoothing_ms`).
+- `timeZones` / `suggestTimeZone(zone)` — the time zones to pick from for the allowed hours
+  (`time_zone` is a POSIX TZ string: the controller has no time zone database) and the one that
+  matches an IANA zone name, or `null`. The test checks each string against Node's database.
 - `parseServiceReply(data)` reads a `status` or `result` reply with a light runtime check —
   `{kind: 'result', id, result}` with `id` null when the reply has none — and throws
   `ServiceReplyError` on a malformed one; its `reply` says which kind (`status` / `result`) was

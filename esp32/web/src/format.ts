@@ -20,6 +20,20 @@ export const watts = (w: number) => `${w < 10 ? w.toFixed(1) : Math.round(w)} W`
 export const pctOf = (byte: number) => Math.round((byte * 100) / 255)
 export const byteOf = (pct: number) => Math.round((pct * 255) / 100)
 
+/** Minutes since midnight ↔ "17:30" (the value of a time input). */
+export const clock = (min: number) => `${String(Math.floor(min / 60)).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`
+export const minuteOf = (time: string) => {
+  const [h, m] = time.split(':').map(Number)
+  return h! * 60 + m!
+}
+
+/** Minutes east of UTC → "UTC+5:30" */
+export function utcText(offset: number): string {
+  const abs = Math.abs(offset)
+  if (!abs) return 'UTC'
+  return `UTC${offset < 0 ? '−' : '+'}${Math.floor(abs / 60)}${abs % 60 ? `:${String(abs % 60).padStart(2, '0')}` : ''}`
+}
+
 /** Wi-Fi signal in words. 0 dBm = not connected (setup hotspot). */
 export function signal(rssi: number): { text: string; tone: Tone } {
   if (!rssi) return { text: '—', tone: 'off' }

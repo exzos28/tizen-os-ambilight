@@ -54,6 +54,7 @@ constexpr const char* PATH_PREVIEW_CALIBRATION = "/preview/calibration"; // POST
 constexpr const char* PATH_SAVE_MODE           = "/save/mode";           // POST SaveModeRequest.
 constexpr const char* PATH_SAVE_NETWORK        = "/save/network";        // POST SaveNetworkRequest; restarts the device.
 constexpr const char* PATH_SAVE_POWER          = "/save/power";          // POST SavePowerRequest.
+constexpr const char* PATH_SAVE_SCHEDULE       = "/save/schedule";       // POST SaveScheduleRequest.
 constexpr const char* PATH_IDENTIFY            = "/identify";            // POST, no body: blink the strip white, then restore; not saved.
 constexpr const char* PATH_RESTART             = "/restart";             // POST, no body: reply, then restart.
 
@@ -66,8 +67,8 @@ constexpr uint16_t    CORS_PREFLIGHT_STATUS = 204;                  // HTTP stat
 
 // ----------------------------------------------------------------------------
 // ESP32 settings (protocol/schemas/esp32/settings.schema.json)
-// _MIN / _MAX: valid range (the device clamps out-of-range values, except IP_OCTET and
-// DATA_PIN, which it rejects). _DEFAULT: value of a fresh device.
+// _MIN / _MAX: valid range (the device clamps out-of-range values, except IP_OCTET,
+// DATA_PIN and the schedule, which it rejects). _DEFAULT: value of a fresh device.
 
 // wifi_ssid: Wi-Fi network the device joins in station mode. Empty: no network, the device opens
 // the setup access point.
@@ -217,5 +218,27 @@ constexpr uint8_t DATA_PIN_GPIO27  = 27;
 constexpr uint8_t DATA_PIN_GPIO32  = 32;
 constexpr uint8_t DATA_PIN_GPIO33  = 33;
 constexpr uint8_t DATA_PIN_VALUES[] = {2, 4, 5, 13, 14, 15, 16, 17, 18, 19, 21, 22, 23, 25, 26, 27, 32, 33};
+
+// schedule: Allowed hours on: the strip stays dark in both modes outside
+// `schedule_from`–`schedule_to`, as with `power` false. Inside them nothing is switched on by
+// itself. While the time isn't known (no internet access) the strip works as usual. Needs
+// `time_zone`.
+constexpr bool SCHEDULE_DEFAULT = false;
+
+// schedule_from: Start of the allowed hours, minutes since local midnight. Unit: min.
+constexpr uint16_t SCHEDULE_FROM_MIN     = 0;
+constexpr uint16_t SCHEDULE_FROM_MAX     = 1439;
+constexpr uint16_t SCHEDULE_FROM_DEFAULT = 1020;
+
+// schedule_to: End of the allowed hours (not included), minutes since local midnight. Before
+// `schedule_from`: they run past midnight. Equal to it: the whole day. Unit: min.
+constexpr uint16_t SCHEDULE_TO_MIN     = 0;
+constexpr uint16_t SCHEDULE_TO_MAX     = 1439;
+constexpr uint16_t SCHEDULE_TO_DEFAULT = 1380;
+
+// time_zone: Time zone of the allowed hours as a POSIX TZ string with its daylight saving rule,
+// e.g. `CET-1CEST,M3.5.0,M10.5.0/3` or `<+03>-3`. Empty: not set. `timeZones` in
+// `@ambilight/protocol` has a list to pick from.
+constexpr const char* TIME_ZONE_DEFAULT = "";
 
 }  // namespace protocol

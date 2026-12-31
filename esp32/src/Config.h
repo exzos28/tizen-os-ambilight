@@ -71,6 +71,13 @@ public:
     // is saved by POST /save/network, which restarts the controller.
     uint8_t  dataPin;
 
+    // Allowed hours (Schedule): outside [scheduleFrom, scheduleTo) the strip stays dark in both
+    // modes. Minutes since local midnight, 0 - 1439; to < from runs past midnight, equal = all day.
+    bool     schedule;
+    uint16_t scheduleFrom;
+    uint16_t scheduleTo;
+    String   timeZone;       // POSIX TZ string, e.g. "CET-1CEST,M3.5.0,M10.5.0/3"; empty = not set
+
 private:
     Config() = default;
     Preferences _prefs;

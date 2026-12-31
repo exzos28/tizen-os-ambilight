@@ -10,5 +10,7 @@
   "last_frame_ms": 85,
   "config_rev": 2847193650,
   "reset_reason": "poweron",
-  "wifi_status": 3
+  "wifi_status": 3,
+  "schedule_dark": false,
+  "local_minute": -1
 }

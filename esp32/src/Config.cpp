@@ -2,6 +2,7 @@
 #include <esp_system.h>   // esp_random()
 #include "generated/ProtocolLimits.h"   // defaults and ranges, generated from protocol/
 #include "DataPin.h"
+#include "ScheduleWindow.h"
 
 using namespace protocol;
 
@@ -41,6 +42,10 @@ void Config::begin() {
     powerLimitW   = _prefs.getUShort("pwr_limit",  POWER_LIMIT_W_DEFAULT);
     pixelWatts    = _prefs.getFloat ("px_watts",   PIXEL_WATTS_DEFAULT);
     dataPin       = _prefs.getUChar ("data_pin",   DATA_PIN_DEFAULT);
+    schedule      = _prefs.getBool  ("sched",      SCHEDULE_DEFAULT);
+    scheduleFrom  = _prefs.getUShort("sched_from", SCHEDULE_FROM_DEFAULT);
+    scheduleTo    = _prefs.getUShort("sched_to",   SCHEDULE_TO_DEFAULT);
+    timeZone      = _prefs.getString("time_zone",  TIME_ZONE_DEFAULT);
     sanitize();
 }
 
@@ -60,6 +65,9 @@ void Config::sanitize() {
     // checked at connect time against the real gateway and mask — see StaticIp.h.
     if (preferredLastOctet > IP_OCTET_MAX) preferredLastOctet = 0;
     dataPin = DataPin::sanitize(dataPin);
+    if (scheduleFrom > SCHEDULE_FROM_MAX) scheduleFrom = SCHEDULE_FROM_DEFAULT;
+    if (scheduleTo > SCHEDULE_TO_MAX)     scheduleTo = SCHEDULE_TO_DEFAULT;
+    if (!ScheduleWindow::validTimeZone(timeZone.c_str())) timeZone = TIME_ZONE_DEFAULT;
 }
 
 void Config::reset() {
@@ -97,5 +105,9 @@ void Config::save() {
     _prefs.putUShort("pwr_limit",   powerLimitW);
     _prefs.putFloat ("px_watts",    pixelWatts);
     _prefs.putUChar ("data_pin",    dataPin);
+    _prefs.putBool  ("sched",       schedule);
+    _prefs.putUShort("sched_from",  scheduleFrom);
+    _prefs.putUShort("sched_to",    scheduleTo);
+    _prefs.putString("time_zone",   timeZone);
     _revision++;
 }

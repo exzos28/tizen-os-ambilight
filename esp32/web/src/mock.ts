@@ -4,15 +4,17 @@
 // ?mock=ap        first start: setup hotspot, no Wi-Fi saved
 // ?mock=noframes  follows the picture, but nothing has come from the TV for 6 minutes
 // ?mock=limited   the power limit dims the strip
+// ?mock=schedule  dark: outside the allowed hours
+// ?mock=notime    allowed hours on, but the controller could not get the time
 // ?mock=offline   the controller does not answer
 
 import {
   type Esp32Client, type Esp32Config, Esp32Error, type Esp32Message, type Esp32Metrics, type Esp32Status, LedMode, limits,
 } from '@ambilight/protocol'
 
-export type MockScenario = 'ok' | 'ap' | 'noframes' | 'limited' | 'offline'
+export type MockScenario = 'ok' | 'ap' | 'noframes' | 'limited' | 'schedule' | 'notime' | 'offline'
 
-const SCENARIOS: readonly MockScenario[] = ['ok', 'ap', 'noframes', 'limited', 'offline']
+const SCENARIOS: readonly MockScenario[] = ['ok', 'ap', 'noframes', 'limited', 'schedule', 'notime', 'offline']
 
 export function mockScenario(search: string, fallbackOk: boolean): MockScenario | null {
   const s = new URLSearchParams(search).get('mock')
@@ -34,6 +36,9 @@ export function createMockClient(scenario: MockScenario): Esp32Client {
     gamma: 2.2, saturation: 1.2, smoothing_ms: 200, wb_r: 255, wb_g: 236, wb_b: 214,
     power_limit_w: scenario === 'limited' ? 10 : 60, pixel_watts: 0.72, power: true,
     data_pin: limits.data_pin.default,
+    schedule: scenario === 'schedule' || scenario === 'notime',
+    schedule_from: limits.schedule_from.default, schedule_to: limits.schedule_to.default,
+    time_zone: scenario === 'schedule' || scenario === 'notime' ? 'CET-1CEST,M3.5.0,M10.5.0/3' : '',
   }
   const status: Esp32Status = ap
     ? { version: '1.2.0', ip: '192.168.4.1', mode: 'AP', ssid: 'ambilight-setup', rssi: 0, connected: false, gateway: '0.0.0.0' }
@@ -41,8 +46,12 @@ export function createMockClient(scenario: MockScenario): Esp32Client {
 
   const metrics = (): Esp32Metrics => {
     const s = (Date.now() - t0) / 1000
-    const streaming = scenario === 'ok' || scenario === 'limited'
-    const lit = config.power
+    const streaming = scenario !== 'ap' && scenario !== 'noframes'
+    const minute = !config.schedule || scenario === 'notime' ? -1 : 10 * 60 + 15   // always 10:15
+    const from = config.schedule_from!, to = config.schedule_to!
+    const allowed = from === to || (from < to ? minute >= from && minute < to : minute >= from || minute < to)
+    const scheduleDark = config.power && minute >= 0 && !allowed
+    const lit = config.power && !scheduleDark
     const full = (config.led_top + config.led_right + config.led_bottom + config.led_left) * config.pixel_watts * config.brightness / 255
     // Following the picture without frames: dark 5 s after the last one.
     const want = !lit ? 0 : config.led_mode === LedMode.plain ? full : streaming ? full * (0.75 + 0.05 * Math.sin(s / 3)) : 0
@@ -55,6 +64,8 @@ export function createMockClient(scenario: MockScenario): Esp32Client {
       frames_rx: ap ? 0 : streaming ? Math.round(1_928_400 + s * 7) : 1_928_400,
       last_frame_ms: ap ? -1 : streaming ? 40 + Math.round(Math.random() * 100) : Math.round(372_000 + s * 1000),
       config_rev: configRev,
+      schedule_dark: scheduleDark,
+      local_minute: minute,
     }
   }
 
@@ -84,6 +95,11 @@ export function createMockClient(scenario: MockScenario): Esp32Client {
       return ok('Network settings saved. Restarting…')
     },
     savePower: (b) => { config.power = b.power === 1; configRev++; return ok('Power saved.') },
+    saveSchedule: (b) => {
+      Object.assign(config, { ...b, schedule: b.schedule === undefined ? config.schedule : b.schedule === 1 })
+      configRev++
+      return ok('Schedule saved.')
+    },
     identify: () => ok('Blinking.'),
     restart: () => ok('Restarting…'),
   }

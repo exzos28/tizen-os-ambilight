@@ -65,7 +65,7 @@ describe('createEsp32Client', () => {
 
   it('maps every POST endpoint to its path', async () => {
     const ok = json('{"message":"ok"}')
-    const f = fakeFetch(ok, ok, ok, ok, ok, ok, ok, ok)
+    const f = fakeFetch(ok, ok, ok, ok, ok, ok, ok, ok, ok)
     const esp = createEsp32Client('http://esp', { fetch: f.fn })
     const layout = { led_top: 10, led_right: 6, led_bottom: 10, led_left: 6, start_corner: 0, clockwise: 1 } as const
 
@@ -74,6 +74,7 @@ describe('createEsp32Client', () => {
     await esp.saveMode({ led_mode: 0 })
     await esp.saveNetwork({ wifi_ssid: 'HomeWiFi', wifi_pass: '', ip_octet: 0 })
     await esp.savePower({ power: 0 })
+    await esp.saveSchedule({ schedule: 1, schedule_from: 1050, schedule_to: 420, time_zone: '<+03>-3' })
     await esp.identify()
     await esp.restart()
 
@@ -83,10 +84,11 @@ describe('createEsp32Client', () => {
       ['http://esp/save/mode', 'led_mode=0'],
       ['http://esp/save/network', 'wifi_ssid=HomeWiFi&wifi_pass=&ip_octet=0'],
       ['http://esp/save/power', 'power=0'],
+      ['http://esp/save/schedule', 'schedule=1&schedule_from=1050&schedule_to=420&time_zone=%3C%2B03%3E-3'],
       ['http://esp/identify', undefined],
       ['http://esp/restart', undefined],
     ])
-    assert.equal(f.calls[5]?.init.headers, undefined, 'no body, no Content-Type')
+    assert.equal(f.calls[6]?.init.headers, undefined, 'no body, no Content-Type')
   })
 
   it("throws Esp32Error with the firmware's message on non-2xx", async () => {

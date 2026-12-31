@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/exzos28/tizen-os-ambilight/main/protocol/schemas/esp32/save-schedule-request.schema.json",
+  "title": "SaveScheduleRequest",
+  "description": "POST /save/schedule body (application/x-www-form-urlencoded; shown here as the values before encoding). Omitted fields keep their value. An invalid value, or turning the schedule on without a time zone, is rejected with HTTP 400 and nothing is saved. Applied without a restart. Replies with Esp32Message.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "schedule": {
+      "$ref": "common.schema.json#/$defs/flag",
+      "description": "1 = the strip lights only in the allowed hours, 0 = always (GET /config `schedule`)."
+    },
+    "schedule_from": { "$ref": "settings.schema.json#/$defs/schedule_from" },
+    "schedule_to": { "$ref": "settings.schema.json#/$defs/schedule_to" },
+    "time_zone": { "$ref": "settings.schema.json#/$defs/time_zone" }
+  }
+}

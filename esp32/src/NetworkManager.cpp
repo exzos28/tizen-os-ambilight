@@ -42,8 +42,11 @@ bool NetworkManager::connectSTA(const String& ssid, const String& password,
             Log.printf("[WiFi] Static IP .%u not used (%s) — keeping DHCP address %s\n",
                        preferredLastOctet, problem, WiFi.localIP().toString().c_str());
         } else {
+            // Keep the DNS servers DHCP gave: config() clears them otherwise, and Schedule has
+            // to look up the time servers.
+            IPAddress dns1 = WiFi.dnsIP(0), dns2 = WiFi.dnsIP(1);
             WiFi.config(IPAddress(preferred >> 24, (preferred >> 16) & 0xFF, (preferred >> 8) & 0xFF, preferred & 0xFF),
-                        gw, sn);
+                        gw, sn, dns1, dns2);
         }
     }
 

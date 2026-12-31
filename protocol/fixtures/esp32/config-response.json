@@ -22,5 +22,9 @@
   "power_limit_w": 0,
   "pixel_watts": 0.72,
   "power": true,
-  "data_pin": 23
+  "data_pin": 23,
+  "schedule": false,
+  "schedule_from": 1020,
+  "schedule_to": 1380,
+  "time_zone": ""
 }

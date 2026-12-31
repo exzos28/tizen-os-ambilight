@@ -3,7 +3,8 @@
 
 /**
  * ESP32 settings (protocol/schemas/esp32/settings.schema.json): valid range and the value of a
- * fresh device. The device clamps out-of-range values (except `ip_octet` and `data_pin`, which it rejects).
+ * fresh device. The device clamps out-of-range values (except `ip_octet`, `data_pin` and the
+ * schedule, which it rejects).
  * Write-only settings (passwords) are left out.
  */
 export const limits = {
@@ -70,4 +71,23 @@ export const limits = {
    * input-only 34–39). Applied after a restart.
    */
   data_pin: { min: 2, max: 33, default: 23 },
+  /**
+   * Allowed hours on: the strip stays dark in both modes outside `schedule_from`–`schedule_to`, as
+   * with `power` false. Inside them nothing is switched on by itself. While the time isn't known
+   * (no internet access) the strip works as usual. Needs `time_zone`.
+   */
+  schedule: { default: false },
+  /** Start of the allowed hours, minutes since local midnight. */
+  schedule_from: { min: 0, max: 1439, default: 1020, unit: 'min' },
+  /**
+   * End of the allowed hours (not included), minutes since local midnight. Before `schedule_from`:
+   * they run past midnight. Equal to it: the whole day.
+   */
+  schedule_to: { min: 0, max: 1439, default: 1380, unit: 'min' },
+  /**
+   * Time zone of the allowed hours as a POSIX TZ string with its daylight saving rule, e.g.
+   * `CET-1CEST,M3.5.0,M10.5.0/3` or `<+03>-3`. Empty: not set. `timeZones` in
+   * `@ambilight/protocol` has a list to pick from.
+   */
+  time_zone: { default: '' },
 } as const
