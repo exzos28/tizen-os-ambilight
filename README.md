@@ -59,7 +59,7 @@ The app installs on Tizen 5.5 and later (2020+ TVs). Capture also needs the pict
 | S95B | 2022 | 6.5 | ✅ Confirmed support [#14](https://github.com/exzos28/tizen-os-ambilight/issues/14) |
 | Q8FA | — | — | ✅ Confirmed support [#63](https://github.com/exzos28/tizen-os-ambilight/issues/63) |
 | BU8000 | 2022 | 6.5 | ⏳ Waiting for verification [#16](https://github.com/exzos28/tizen-os-ambilight/issues/16) |
-| AU7002 · Q60A | 2021 | 6.0 | ✅ Confirmed support¹ [#61](https://github.com/exzos28/tizen-os-ambilight/issues/61) [#57](https://github.com/exzos28/tizen-os-ambilight/issues/57) |
+| AU7002 · Q60A · QN90A · The Frame LS03A | 2021 | 6.0 | ✅ Confirmed support¹ [#61](https://github.com/exzos28/tizen-os-ambilight/issues/61) [#57](https://github.com/exzos28/tizen-os-ambilight/issues/57) [#47](https://github.com/exzos28/tizen-os-ambilight/issues/47) [#85](https://github.com/exzos28/tizen-os-ambilight/issues/85) |
 | AU9000 · AU7600 | 2021 | 6.0 | ⏳ Waiting for verification [#54](https://github.com/exzos28/tizen-os-ambilight/issues/54) [#45](https://github.com/exzos28/tizen-os-ambilight/issues/45) |
 | Q80T · TU8079 | 2020 | 5.5 | ✅ Confirmed support¹ [#62](https://github.com/exzos28/tizen-os-ambilight/issues/62) [#37](https://github.com/exzos28/tizen-os-ambilight/issues/37) |
 | Q90T · TU8500 | 2020 | 5.5 | ⏳ Waiting for verification [#38](https://github.com/exzos28/tizen-os-ambilight/issues/38) [#80](https://github.com/exzos28/tizen-os-ambilight/issues/80) |
